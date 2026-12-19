@@ -1,5 +1,6 @@
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { DashboardLayoutHeader } from "@/components/dashboard/layout-header";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 export default function DashboardLayout({
   children,
@@ -7,16 +8,16 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen bg-muted/30">
+    <SidebarProvider>
       <DashboardSidebar />
-      <div className="flex flex-1 flex-col min-w-0">
+      <SidebarInset>
         <DashboardLayoutHeader />
-        <main className="flex-1 overflow-y-auto min-w-0 bg-muted/20">
-          <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex flex-1 flex-col bg-muted/20">
+          <div className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
             {children}
           </div>
-        </main>
-      </div>
-    </div>
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

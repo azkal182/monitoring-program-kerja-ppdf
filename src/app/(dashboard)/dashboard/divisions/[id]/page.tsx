@@ -185,14 +185,11 @@ export default function DivisionDetailPage() {
       </div>
 
       {division.programs.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
-            <ClipboardList className="mb-3 h-8 w-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">
-              Belum ada program untuk divisi ini.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={ClipboardList}
+          title="Belum ada program"
+          description="Belum ada program untuk divisi ini."
+        />
       ) : (
         <div className="space-y-4">
           {programGroups.map((group) => (

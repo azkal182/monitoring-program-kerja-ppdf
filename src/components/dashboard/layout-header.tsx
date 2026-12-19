@@ -1,79 +1,136 @@
 "use client";
 
-import { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import {
-  DashboardSidebar,
-  DashboardUserMenu,
-} from "@/components/dashboard/sidebar";
 
-interface DashboardLayoutHeaderProps {
-  showSearch?: boolean;
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+
+type Crumb = {
+  label: string;
+  href?: string;
+};
+
+function getBreadcrumbs(pathname: string): Crumb[] {
+  if (pathname === "/dashboard" || pathname === "/dashboard/") {
+    return [{ label: "Dashboard" }];
+  }
+
+  const base: Crumb = { label: "Dashboard", href: "/dashboard" };
+
+  if (pathname.startsWith("/dashboard/monitoring")) {
+    return [base, { label: "Monitoring" }];
+  }
+  if (pathname.startsWith("/dashboard/today")) {
+    return [base, { label: "Laporan Hari Ini" }];
+  }
+  if (pathname.startsWith("/dashboard/divisions/")) {
+    return [
+      base,
+      { label: "Departemen", href: "/dashboard/divisions" },
+      { label: "Detail Departemen" },
+    ];
+  }
+  if (pathname.startsWith("/dashboard/divisions")) {
+    return [base, { label: "Departemen" }];
+  }
+  if (pathname.startsWith("/dashboard/users")) {
+    return [base, { label: "Pengguna" }];
+  }
+  if (pathname.startsWith("/dashboard/programs")) {
+    return [base, { label: "Program Kerja" }];
+  }
+  if (pathname.startsWith("/dashboard/kepengurusan/setoran")) {
+    return [
+      base,
+      { label: "Kepengurusan", href: "/dashboard/kepengurusan" },
+      { label: "Setoran Kandidat" },
+    ];
+  }
+  if (pathname.startsWith("/dashboard/kepengurusan/konsolidasi")) {
+    return [
+      base,
+      { label: "Kepengurusan", href: "/dashboard/kepengurusan" },
+      { label: "Rapat Konsolidasi" },
+    ];
+  }
+  if (pathname.startsWith("/dashboard/kepengurusan")) {
+    return [base, { label: "Struktur & Periode" }];
+  }
+  if (pathname.startsWith("/dashboard/schedules")) {
+    return [base, { label: "Jadwal Harian" }];
+  }
+  if (pathname.startsWith("/dashboard/calendar")) {
+    return [base, { label: "Kalender" }];
+  }
+  if (pathname.startsWith("/dashboard/deadlines")) {
+    return [base, { label: "Deadline" }];
+  }
+  if (pathname.startsWith("/dashboard/tasks")) {
+    return [base, { label: "Tugas" }];
+  }
+  if (pathname.startsWith("/dashboard/agendas")) {
+    return [base, { label: "Agenda" }];
+  }
+  if (pathname.startsWith("/dashboard/push-notifications")) {
+    return [base, { label: "Notifikasi Push" }];
+  }
+  if (pathname.startsWith("/dashboard/sessions/")) {
+    return [
+      base,
+      { label: "Jadwal Harian", href: "/dashboard/schedules" },
+      { label: "Detail Sesi" },
+    ];
+  }
+
+  return [base];
 }
 
-export function DashboardLayoutHeader({
-  showSearch = false,
-}: DashboardLayoutHeaderProps) {
-  const [sheetOpen, setSheetOpen] = useState(false);
+export function DashboardLayoutHeader() {
   const pathname = usePathname();
-  const pageTitle = getPageTitle(pathname);
+  const crumbs = getBreadcrumbs(pathname);
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="xl:hidden">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="flex w-72 flex-col p-0">
-              <DashboardSidebar
-                variant="sheet"
-                onNavigate={() => setSheetOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-          <Link href="/dashboard" className="text-lg font-semibold sm:text-xl">
-            KHIDMAH
-          </Link>
-        </div>
-
-        <div className="hidden items-center gap-3 md:flex">
-          <span className="text-sm text-muted-foreground">{pageTitle}</span>
-        </div>
-
-        {showSearch && (
-          <div className="hidden flex-1 items-center gap-2 md:flex">
-            <Search className="h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Cari data..."
-              className="w-full border-none bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
-            />
-          </div>
-        )}
-
-        <div className="ml-auto flex items-center gap-3">
-          <DashboardUserMenu buttonClassName="justify-between md:min-w-[220px]" />
-        </div>
-      </div>
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/65">
+      <SidebarTrigger className="-ml-1" />
+      <Separator
+        orientation="vertical"
+        className="mr-2 data-[orientation=vertical]:h-4"
+      />
+      <Breadcrumb>
+        <BreadcrumbList>
+          {crumbs.map((crumb, idx) => {
+            const isLast = idx === crumbs.length - 1;
+            return (
+              <React.Fragment key={`${crumb.label}-${idx}`}>
+                <BreadcrumbItem className={idx === 0 && crumbs.length > 1 ? "hidden sm:inline-flex" : undefined}>
+                  {isLast || !crumb.href ? (
+                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink asChild>
+                      <Link href={crumb.href}>{crumb.label}</Link>
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+                {!isLast && (
+                  <BreadcrumbSeparator
+                    className={idx === 0 ? "hidden sm:list-item" : undefined}
+                  />
+                )}
+              </React.Fragment>
+            );
+          })}
+        </BreadcrumbList>
+      </Breadcrumb>
     </header>
   );
-}
-
-function getPageTitle(pathname: string) {
-  if (pathname.startsWith("/dashboard/divisions")) return "Departemen";
-  if (pathname.startsWith("/dashboard/users")) return "Pengguna";
-  if (pathname.startsWith("/dashboard/programs")) return "Program Kerja";
-  if (pathname.startsWith("/dashboard/schedules")) return "Jadwal";
-  if (pathname.startsWith("/dashboard/deadlines")) return "Deadline";
-  if (pathname.startsWith("/dashboard/monitoring")) return "Monitoring";
-  if (pathname === "/dashboard" || pathname === "/dashboard/") return "Beranda";
-  return "Monitoring";
 }

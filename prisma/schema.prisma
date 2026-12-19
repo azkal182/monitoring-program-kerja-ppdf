@@ -32,6 +32,25 @@ enum SessionStatus {
     NOT_EXECUTED
 }
 
+enum CandidateStatus {
+    PENDING
+    APPROVED
+    REJECTED
+}
+
+enum OfficerPositionType {
+    KETUA_PONDOK
+    KETUA_KABINET
+    ANGGOTA
+}
+
+enum OfficerEntrySource {
+    PENETAPAN_AWAL
+    KONSOLIDASI
+    PENETAPAN_LANGSUNG
+    MASUK_TENGAH_PERIODE
+}
+
 model User {
     id                String             @id @default(cuid())
     name              String
@@ -40,10 +59,15 @@ model User {
     role              Role               @default(ANGGOTA)
     telegramId        String?            @unique
     divisionId        String?
-    division          Division?          @relation(fields: [divisionId], references: [id])
+    division          Division?                @relation(fields: [divisionId], references: [id])
     sessions          Session[]
     pushSubscriptions PushSubscription[]
-    createdAt         DateTime           @default(now())
+    submittedCandidates ConsolidationCandidate[] @relation("CandidateSubmittedBy")
+    decidedCandidates   ConsolidationCandidate[] @relation("CandidateDecidedBy")
+    ratifiedPeriods     ManagementPeriod[]       @relation("PeriodRatifiedBy")
+    officerEntries      PeriodOfficerHistory[]   @relation("OfficerHistoryCreatedBy")
+    officerExits        PeriodOfficerHistory[]   @relation("OfficerHistoryEndedBy")
+    createdAt         DateTime                 @default(now())
     updatedAt         DateTime           @updatedAt
 
     @@index([divisionId])
@@ -51,15 +75,20 @@ model User {
 }
 
 model Division {
-    id          String     @id @default(cuid())
-    name        String     @unique
-    description String?
-    phoneNumber String?
-    users       User[]
-    programs    Program[]
-    deadlines   Deadline[]
-    createdAt   DateTime   @default(now())
-    updatedAt   DateTime   @updatedAt
+    id                String          @id @default(cuid())
+    name              String          @unique
+    description       String?
+    phoneNumber       String?
+    isActive          Boolean         @default(true)
+    defaultHasMembers Boolean         @default(true)
+    users             User[]
+    programs          Program[]
+    deadlines         Deadline[]
+    periodCabinets    PeriodCabinet[]
+    createdAt         DateTime        @default(now())
+    updatedAt         DateTime        @updatedAt
+
+    @@index([isActive])
 }
 
 model Deadline {
@@ -204,4 +233,115 @@ model Agenda {
     quarter           Quarter  @relation(fields: [quarterId], references: [id], onDelete: Cascade)
     createdAt         DateTime @default(now())
     updatedAt         DateTime @updatedAt
+}
+
+model ManagementPeriod {
+    id                 String                   @id @default(cuid())
+    name               String                   @unique
+    description        String?
+    isActive           Boolean                  @default(true)
+    isSubmissionLocked Boolean                  @default(false)
+    isRatified         Boolean                  @default(false)
+    ratifiedAt         DateTime?
+    ratifiedById       String?
+    ratifiedBy         User?                    @relation("PeriodRatifiedBy", fields: [ratifiedById], references: [id], onDelete: SetNull)
+    ratificationNote   String?
+    leaderIdSantri     String?
+    leaderNis          String?
+    leaderName         String?
+    leaderAddress      String?
+    leaderSidafaStatus String?
+    leaderBoyong       Boolean?
+    cabinets           PeriodCabinet[]
+    candidates         ConsolidationCandidate[]
+    officerHistory     PeriodOfficerHistory[]
+    createdAt          DateTime                 @default(now())
+    updatedAt          DateTime                 @updatedAt
+
+    @@index([isActive])
+}
+
+model PeriodCabinet {
+    id               String                   @id @default(cuid())
+    periodId         String
+    period           ManagementPeriod         @relation(fields: [periodId], references: [id], onDelete: Cascade)
+    divisionId       String
+    division         Division                 @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+    name             String
+    hasMembers       Boolean                  @default(true)
+    memberQuota      Int?
+    order            Int                      @default(0)
+    headIdSantri     String?
+    headNis          String?
+    headName         String?
+    headAddress      String?
+    headSidafaStatus String?
+    headBoyong       Boolean?
+    candidates       ConsolidationCandidate[]
+    officerHistory   PeriodOfficerHistory[]
+    createdAt        DateTime                 @default(now())
+    updatedAt        DateTime                 @updatedAt
+
+    @@unique([periodId, divisionId])
+    @@index([periodId])
+    @@index([divisionId])
+}
+
+model ConsolidationCandidate {
+    id             String           @id @default(cuid())
+    periodId       String
+    period         ManagementPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+    cabinetId      String
+    cabinet        PeriodCabinet    @relation(fields: [cabinetId], references: [id], onDelete: Cascade)
+    idSantri       String
+    nis            String
+    nama           String
+    alamat         String
+    sidafaStatus   String
+    boyong         Boolean          @default(false)
+    proposalNote   String?
+    status         CandidateStatus  @default(PENDING)
+    decisionReason String?
+    decidedAt      DateTime?
+    submittedById  String?
+    submittedBy    User?            @relation("CandidateSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+    decidedById    String?
+    decidedBy      User?            @relation("CandidateDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+    createdAt      DateTime         @default(now())
+    updatedAt      DateTime         @updatedAt
+
+    @@unique([periodId, cabinetId, idSantri])
+    @@index([periodId, idSantri])
+    @@index([cabinetId, status])
+    @@index([periodId, status])
+}
+
+model PeriodOfficerHistory {
+    id           String              @id @default(cuid())
+    periodId     String
+    period       ManagementPeriod    @relation(fields: [periodId], references: [id], onDelete: Cascade)
+    cabinetId    String?
+    cabinet      PeriodCabinet?      @relation(fields: [cabinetId], references: [id], onDelete: SetNull)
+    cabinetName  String?
+    positionType OfficerPositionType
+    idSantri     String
+    nis          String
+    nama         String
+    alamat       String
+    isActive     Boolean             @default(true)
+    entrySource  OfficerEntrySource  @default(PENETAPAN_AWAL)
+    entryNote    String?
+    exitReason   String?
+    startedAt    DateTime            @default(now())
+    endedAt      DateTime?
+    createdById  String?
+    createdBy    User?               @relation("OfficerHistoryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+    endedById    String?
+    endedBy      User?               @relation("OfficerHistoryEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+    createdAt    DateTime            @default(now())
+    updatedAt    DateTime            @updatedAt
+
+    @@index([periodId, isActive])
+    @@index([periodId, idSantri])
+    @@index([cabinetId, isActive])
 }

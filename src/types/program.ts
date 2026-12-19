@@ -42,5 +42,8 @@ export interface FetchProgramsParams {
   isActive?: boolean;
   limit?: number;
   offset?: number;
+  page?: number;
+  pageSize?: number;
+  search?: string;
   scheduleTypes?: ScheduleType[];
 }

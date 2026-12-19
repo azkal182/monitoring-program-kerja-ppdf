@@ -19,7 +19,7 @@ export default function PushNotificationsPage() {
       <div className="flex min-h-[60vh] items-center justify-center">
         <Card className="max-w-md shadow-sm">
           <CardHeader className="space-y-2 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <CardTitle>Akses Dibatasi</CardTitle>

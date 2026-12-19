@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { deadlineSchema } from "@/lib/validations/deadline";
 import {
   endOfJakartaMonthUtc,
   startOfJakartaMonthUtc,
 } from "@/lib/timezone";
+import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
 
 const MONTH_PARAM_REGEX = /^\d{4}-\d{2}$/;
 
@@ -19,6 +21,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const monthParam = searchParams.get("month");
     const divisionParam = searchParams.get("divisionId");
+    const statusParam = searchParams.get("status");
+    const pagination = parsePagination(searchParams);
 
     const targetDate = (() => {
       if (monthParam && MONTH_PARAM_REGEX.test(monthParam)) {
@@ -32,16 +36,66 @@ export async function GET(request: NextRequest) {
     const monthEnd = endOfJakartaMonthUtc(targetDate);
 
     const isAdmin = session.user.role === "ADMIN";
-    const divisionFilter = (() => {
-      if (isAdmin && divisionParam) return { divisionId: divisionParam };
-      return {};
-    })();
+    const where: Prisma.DeadlineWhereInput = {
+      dueDate: { gte: monthStart, lte: monthEnd },
+      ...(isAdmin && divisionParam ? { divisionId: divisionParam } : {}),
+      ...(statusParam === "completed"
+        ? { completed: true }
+        : statusParam === "pending"
+          ? { OR: [{ completed: false }, { completed: null }] }
+          : {}),
+      ...(pagination.search
+        ? {
+            OR: [
+              { title: { contains: pagination.search, mode: "insensitive" } },
+              {
+                description: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+              {
+                customDivision: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+              {
+                division: {
+                  name: { contains: pagination.search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    if (pagination.isPaginated) {
+      const [deadlines, total] = await Promise.all([
+        prisma.deadline.findMany({
+          where,
+          include: {
+            division: { select: { id: true, name: true } },
+          },
+          take: pagination.take,
+          skip: pagination.skip,
+          orderBy: [{ dueDate: "asc" }, { title: "asc" }],
+        }),
+        prisma.deadline.count({ where }),
+      ]);
+
+      return NextResponse.json(
+        buildPaginatedResponse(
+          deadlines,
+          total,
+          pagination.page,
+          pagination.pageSize
+        )
+      );
+    }
 
     const deadlines = await prisma.deadline.findMany({
-      where: {
-        dueDate: { gte: monthStart, lte: monthEnd },
-        ...divisionFilter,
-      },
+      where,
       include: {
         division: { select: { id: true, name: true } },
       },

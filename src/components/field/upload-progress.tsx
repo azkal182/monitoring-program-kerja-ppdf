@@ -1,13 +1,15 @@
 "use client";
 
-import { Loader2, CheckCircle, XCircle, RefreshCw } from "lucide-react";
+import { CheckCircle, XCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { type UploadState } from "@/hooks/use-file-upload";
 import { cn } from "@/lib/utils";
 
 interface UploadProgressProps {
   state: UploadState;
+  labelPrefix?: string;
   onRetry?: () => void;
   onCancel?: () => void;
   className?: string;
@@ -24,6 +26,7 @@ const STATUS_LABEL: Record<UploadState["status"], string> = {
 
 export function UploadProgress({
   state,
+  labelPrefix,
   onRetry,
   onCancel,
   className,
@@ -32,37 +35,35 @@ export function UploadProgress({
 
   if (status === "idle") return null;
 
-  const isActive = status === "compressing" || status === "uploading" || status === "confirming";
+  const isActive =
+    status === "compressing" || status === "uploading" || status === "confirming";
   const isDone = status === "done";
   const isError = status === "error";
 
   return (
-    <div className={cn("rounded-lg border bg-card p-3 space-y-2", className)}>
-      {/* Status row */}
+    <div className={cn("rounded-lg border bg-card p-3 space-y-2 shadow-xs", className)}>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm">
-          {isActive && (
-            <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
-          )}
+        <div className="flex items-center gap-2 text-sm min-w-0">
+          {isActive && <Spinner className="size-4 text-primary shrink-0" />}
           {isDone && (
-            <CheckCircle className="h-4 w-4 text-green-600 shrink-0" />
+            <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           )}
           {isError && (
             <XCircle className="h-4 w-4 text-destructive shrink-0" />
           )}
           <span
             className={cn(
-              "font-medium",
-              isDone && "text-green-600",
+              "font-medium truncate",
+              isDone && "text-emerald-700 dark:text-emerald-300",
               isError && "text-destructive"
             )}
           >
+            {labelPrefix ? `${labelPrefix} — ` : ""}
             {STATUS_LABEL[status]}
             {status === "uploading" && progress > 0 && ` ${progress}%`}
           </span>
         </div>
 
-        {/* Tombol aksi */}
         <div className="flex items-center gap-1 shrink-0">
           {isError && canRetry && onRetry && (
             <Button
@@ -88,22 +89,15 @@ export function UploadProgress({
         </div>
       </div>
 
-      {/* Progress bar — hanya saat uploading */}
-      {status === "uploading" && (
-        <Progress value={progress} className="h-1.5" />
-      )}
+      {status === "uploading" && <Progress value={progress} className="h-1.5" />}
 
-      {/* Indeterminate bar untuk compressing & confirming */}
       {(status === "compressing" || status === "confirming") && (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div className="h-full w-1/3 animate-[slide_1.2s_ease-in-out_infinite] rounded-full bg-primary" />
         </div>
       )}
 
-      {/* Pesan error */}
-      {isError && error && (
-        <p className="text-xs text-destructive">{error}</p>
-      )}
+      {isError && error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
 }

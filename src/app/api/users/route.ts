@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import type { Prisma, Role } from "@/generated/prisma/client";
 import { userSchema } from "@/lib/validations/user";
 import { hash } from "bcryptjs";
-import { parsePagination } from "@/lib/pagination";
+import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,35 +16,78 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const divisionId = searchParams.get("divisionId");
     const role = searchParams.get("role");
-    const { take, skip } = parsePagination(searchParams);
+    const pagination = parsePagination(searchParams);
+
+    const where: Prisma.UserWhereInput = {
+      ...(divisionId && { divisionId }),
+      ...(role && { role: role as Role }),
+      ...(pagination.search
+        ? {
+            OR: [
+              { name: { contains: pagination.search, mode: "insensitive" } },
+              {
+                username: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+              {
+                division: {
+                  name: { contains: pagination.search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const selectFields = {
+      id: true,
+      name: true,
+      username: true,
+      role: true,
+      telegramId: true,
+      divisionId: true,
+      division: { select: { id: true, name: true } },
+      createdAt: true,
+      updatedAt: true,
+    } as const;
+
+    if (pagination.isPaginated) {
+      const [users, total] = await Promise.all([
+        prisma.user.findMany({
+          where,
+          select: selectFields,
+          take: pagination.take,
+          skip: pagination.skip,
+          orderBy: [{ role: "asc" }, { name: "asc" }],
+        }),
+        prisma.user.count({ where }),
+      ]);
+
+      return NextResponse.json(
+        buildPaginatedResponse(
+          users,
+          total,
+          pagination.page,
+          pagination.pageSize
+        )
+      );
+    }
 
     const users = await prisma.user.findMany({
-      where: {
-        ...(divisionId && { divisionId }),
-        ...(role && { role: role as "ADMIN" | "KOORDINATOR" | "ANGGOTA" }),
-      },
-      include: {
-        division: { select: { id: true, name: true } },
-      },
-      ...(typeof take === "number" && take > 0 ? { take } : {}),
-      ...(typeof skip === "number" && skip > 0 ? { skip } : {}),
-      orderBy: { name: "asc" },
+      where,
+      select: selectFields,
+      ...(typeof pagination.take === "number" && pagination.take > 0
+        ? { take: pagination.take }
+        : {}),
+      ...(typeof pagination.skip === "number" && pagination.skip > 0
+        ? { skip: pagination.skip }
+        : {}),
+      orderBy: [{ role: "asc" }, { name: "asc" }],
     });
 
-    // Remove password from response
-    const sanitizedUsers = users.map((user) => ({
-      id: user.id,
-      name: user.name,
-      username: user.username,
-      role: user.role,
-      telegramId: user.telegramId,
-      divisionId: user.divisionId,
-      division: user.division,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    }));
-
-    return NextResponse.json(sanitizedUsers);
+    return NextResponse.json(users);
   } catch (error) {
     console.error("Error fetching users:", error);
     return NextResponse.json(

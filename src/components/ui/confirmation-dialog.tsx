@@ -1,16 +1,18 @@
 "use client";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { AlertTriangle, Info, Trash2, CheckCircle } from "lucide-react";
+
 import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type ConfirmationVariant = "danger" | "warning" | "info" | "success";
 
@@ -42,18 +44,18 @@ const variantConfig: Record<
   },
   warning: {
     icon: AlertTriangle,
-    iconClass: "text-amber-500 bg-amber-50 dark:bg-amber-500/10",
+    iconClass: "text-amber-500 bg-amber-500/10",
     confirmClass: "bg-amber-500 hover:bg-amber-600 text-white",
   },
   info: {
     icon: Info,
-    iconClass: "text-blue-500 bg-blue-50 dark:bg-blue-500/10",
+    iconClass: "text-blue-500 bg-blue-500/10",
     confirmClass: "",
   },
   success: {
     icon: CheckCircle,
-    iconClass: "text-emerald-500 bg-emerald-50 dark:bg-emerald-500/10",
-    confirmClass: "bg-emerald-500 hover:bg-emerald-600 text-white",
+    iconClass: "text-emerald-500 bg-emerald-500/10",
+    confirmClass: "bg-emerald-600 hover:bg-emerald-700 text-white",
   },
 };
 
@@ -71,52 +73,42 @@ export const ConfirmationDialog = ({
 }: ConfirmationDialogProps) => {
   const { icon: Icon, iconClass, confirmClass } = variantConfig[variant];
 
-  const handleCancel = () => {
-    onCancel?.();
-    onOpenChange(false);
-  };
-
-  const handleConfirm = () => {
-    onConfirm();
-  };
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px]">
-        <DialogHeader>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="sm:max-w-[400px]">
+        <AlertDialogHeader className="sm:text-center">
           <div className="flex flex-col items-center gap-3 text-center">
             <div className={cn("rounded-full p-3", iconClass)}>
               <Icon className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <DialogTitle className="text-base">{title}</DialogTitle>
+              <AlertDialogTitle className="text-base">{title}</AlertDialogTitle>
               {description && (
-                <DialogDescription className="text-sm">
+                <AlertDialogDescription className="text-sm">
                   {description}
-                </DialogDescription>
+                </AlertDialogDescription>
               )}
             </div>
           </div>
-        </DialogHeader>
+        </AlertDialogHeader>
 
-        <DialogFooter className="mt-2 flex-col-reverse gap-2 sm:flex-row sm:justify-center">
-          <Button
-            variant="outline"
-            onClick={handleCancel}
+        <AlertDialogFooter className="mt-2 sm:justify-center">
+          <AlertDialogCancel
             disabled={loading}
+            onClick={() => onCancel?.()}
             className="w-full sm:w-auto"
           >
             {cancelLabel}
-          </Button>
-          <Button
-            onClick={handleConfirm}
+          </AlertDialogCancel>
+          <AlertDialogAction
             disabled={loading}
+            onClick={() => onConfirm()}
             className={cn("w-full sm:w-auto", confirmClass)}
           >
             {loading ? "Memproses..." : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 };

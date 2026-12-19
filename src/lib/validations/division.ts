@@ -8,6 +8,8 @@ export const divisionSchema = z.object({
     .trim()
     .regex(/^[0-9+()\\s-]*$/, "Format nomor telepon tidak valid")
     .optional(),
+  isActive: z.boolean().optional(),
+  defaultHasMembers: z.boolean().optional(),
 });
 
 export type DivisionInput = z.infer<typeof divisionSchema>;

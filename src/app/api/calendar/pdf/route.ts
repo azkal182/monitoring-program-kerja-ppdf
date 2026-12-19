@@ -5,9 +5,8 @@ import { ScheduleType } from "@/generated/prisma/enums";
 import {
   toJakartaDate,
   formatInJakarta,
-  getJakartaDateKey,
 } from "@/lib/timezone";
-import { endOfMonth, startOfMonth, getDaysInMonth } from "date-fns";
+import { startOfMonth, getDaysInMonth } from "date-fns";
 import { renderCalendarPdf, CalendarPdfEvent } from "@/server/calendar-pdf";
 
 const MONTH_PARAM_REGEX = /^\d{4}-\d{2}$/;

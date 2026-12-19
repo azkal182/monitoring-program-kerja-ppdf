@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: monitoring-ppdf-db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: monitoring_ppdf
+    volumes:
+      - monitoring_ppdf_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d monitoring_ppdf"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  monitoring_ppdf_pgdata:

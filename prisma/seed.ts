@@ -7,6 +7,10 @@ async function main() {
   console.log("🌱 Seeding database...");
 
   // Clear existing data
+  await prisma.periodOfficerHistory.deleteMany();
+  await prisma.consolidationCandidate.deleteMany();
+  await prisma.periodCabinet.deleteMany();
+  await prisma.managementPeriod.deleteMany();
   await prisma.photo.deleteMany();
   await prisma.session.deleteMany();
   await prisma.scheduleInstance.deleteMany();

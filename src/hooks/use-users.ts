@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Role } from "@/generated/prisma/enums";
+import type { PaginatedResponse } from "@/lib/pagination";
 
 export interface User {
   id: string;
@@ -29,6 +30,9 @@ interface FetchUsersParams {
   role?: Role;
   limit?: number;
   offset?: number;
+  page?: number;
+  pageSize?: number;
+  search?: string;
 }
 
 async function fetchUsers(params?: FetchUsersParams): Promise<User[]> {
@@ -41,6 +45,22 @@ async function fetchUsers(params?: FetchUsersParams): Promise<User[]> {
     searchParams.set("offset", String(params.offset));
 
   const res = await fetch(`/api/users?${searchParams}`);
+  if (!res.ok) throw new Error("Failed to fetch users");
+  return res.json();
+}
+
+async function fetchPaginatedUsers(
+  params?: FetchUsersParams
+): Promise<PaginatedResponse<User>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("paginated", "true");
+  searchParams.set("page", String(params?.page ?? 1));
+  searchParams.set("pageSize", String(params?.pageSize ?? 10));
+  if (params?.divisionId) searchParams.set("divisionId", params.divisionId);
+  if (params?.role) searchParams.set("role", params.role);
+  if (params?.search?.trim()) searchParams.set("search", params.search.trim());
+
+  const res = await fetch(`/api/users?${searchParams.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch users");
   return res.json();
 }
@@ -92,6 +112,14 @@ export function useUsers(params?: FetchUsersParams) {
   return useQuery({
     queryKey: ["users", params],
     queryFn: () => fetchUsers(params),
+  });
+}
+
+export function usePaginatedUsers(params?: FetchUsersParams) {
+  return useQuery({
+    queryKey: ["users", "paginated", params],
+    queryFn: () => fetchPaginatedUsers(params),
+    placeholderData: (prev) => prev,
   });
 }
 

@@ -1,41 +1,84 @@
-import { AlertTriangle, Inbox, Loader2 } from "lucide-react";
+import { isValidElement, type ComponentType, type ReactNode } from "react";
+import { AlertTriangle, Inbox } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
 
 type LoadingStateProps = {
   label?: string;
   className?: string;
 };
 
-export function LoadingState({ label = "Memuat data...", className }: LoadingStateProps) {
+export function LoadingState({
+  label = "Memuat data...",
+  className,
+}: LoadingStateProps) {
   return (
     <div className={cn("flex items-center justify-center py-12", className)}>
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Spinner className="size-4" />
         <span>{label}</span>
       </div>
     </div>
   );
 }
 
+type IconComponent = ComponentType<{ className?: string }>;
+
 type EmptyStateProps = {
   title: string;
   description?: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
+  icon?: ReactNode | IconComponent;
   className?: string;
 };
 
-export function EmptyState({ title, description, action, className }: EmptyStateProps) {
+function renderEmptyIcon(icon: EmptyStateProps["icon"]): ReactNode {
+  if (!icon) {
+    return <Inbox className="size-5 text-muted-foreground" />;
+  }
+  if (isValidElement(icon)) {
+    return icon;
+  }
+  if (
+    typeof icon === "function" ||
+    (typeof icon === "object" && icon !== null && !Array.isArray(icon))
+  ) {
+    const Icon = icon as IconComponent;
+    return <Icon className="size-5 text-muted-foreground" />;
+  }
+  return icon;
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  icon,
+  className,
+}: EmptyStateProps) {
   return (
-    <Card className={className}>
-      <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-        <Inbox className="mb-3 h-10 w-10 text-muted-foreground/50" />
-        <p className="font-medium">{title}</p>
-        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-        {action ? <div className="mt-4">{action}</div> : null}
-      </CardContent>
+    <Card className={cn("border-dashed shadow-none", className)}>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">{renderEmptyIcon(icon)}</EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          {description ? (
+            <EmptyDescription>{description}</EmptyDescription>
+          ) : null}
+        </EmptyHeader>
+        {action ? <EmptyContent>{action}</EmptyContent> : null}
+      </Empty>
     </Card>
   );
 }
@@ -56,17 +99,21 @@ export function ErrorState({
   className,
 }: ErrorStateProps) {
   return (
-    <Card className={className}>
-      <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-        <AlertTriangle className="mb-3 h-10 w-10 text-amber-500" />
-        <p className="font-medium">{title}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <Card className={cn("shadow-none", className)}>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <AlertTriangle className="size-5 text-amber-500" />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
         {onRetry ? (
-          <Button className="mt-4" onClick={onRetry}>
-            {retryLabel}
-          </Button>
+          <EmptyContent>
+            <Button onClick={onRetry}>{retryLabel}</Button>
+          </EmptyContent>
         ) : null}
-      </CardContent>
+      </Empty>
     </Card>
   );
 }

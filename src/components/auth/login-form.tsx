@@ -6,11 +6,12 @@ import { signIn } from "next-auth/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Loader2, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 
 import { loginSchema, type LoginInput } from "@/lib/validations/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Form,
   FormControl,
@@ -66,13 +67,15 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md shadow-xl">
+    <Card className="w-full shadow-sm">
       <CardHeader className="space-y-1 text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-          <LogIn className="h-8 w-8 text-primary" />
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <LogIn className="h-6 w-6" />
         </div>
-        <CardTitle className="text-2xl font-bold">Khidmah</CardTitle>
-        <CardDescription>Masuk untuk melanjutkan</CardDescription>
+        <CardTitle className="text-2xl font-bold tracking-tight">Khidmah</CardTitle>
+        <CardDescription>
+          Portal Monitoring Program Kerja &amp; Kepengurusan
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -86,7 +89,7 @@ export function LoginForm() {
                   <FormControl>
                     <Input
                       type="text"
-                      placeholder="username"
+                      placeholder="Masukkan username"
                       autoComplete="username"
                       {...field}
                     />
@@ -116,7 +119,7 @@ export function LoginForm() {
             <Button type="submit" className="w-full" disabled={isLoading}>
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Spinner className="mr-2 size-4" />
                   Masuk...
                 </>
               ) : (

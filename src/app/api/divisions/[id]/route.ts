@@ -123,6 +123,44 @@ export async function DELETE(
 
     const { id } = await params;
 
+    const existing = await prisma.division.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            users: true,
+            programs: true,
+            deadlines: true,
+            periodCabinets: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Divisi tidak ditemukan" },
+        { status: 404 }
+      );
+    }
+
+    const { _count } = existing;
+    const hasHistory =
+      _count.users > 0 ||
+      _count.programs > 0 ||
+      _count.deadlines > 0 ||
+      _count.periodCabinets > 0;
+
+    if (hasHistory) {
+      return NextResponse.json(
+        {
+          error:
+            "Divisi memiliki riwayat program, pengguna, deadline, atau kepengurusan. Gunakan opsi Nonaktifkan/Arsipkan agar data historis tidak hilang.",
+        },
+        { status: 409 }
+      );
+    }
+
     await prisma.division.delete({
       where: { id },
     });

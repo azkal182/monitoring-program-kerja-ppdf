@@ -134,7 +134,7 @@ export async function POST(request: Request) {
     };
 
     if (normalizedDeviceId) {
-      await (prisma.pushSubscription as any).updateMany({
+      await prisma.pushSubscription.updateMany({
         where: {
           deviceId: normalizedDeviceId,
           userId: { not: session.user.id },
@@ -148,9 +148,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // Prisma type definitions might require regeneration after schema change.
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
     await prisma.pushSubscription.upsert({
       where: { endpoint: subscription.endpoint },
       create: payload,
@@ -195,15 +192,13 @@ export async function DELETE(request: Request) {
 
   try {
     if (endpoint) {
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
       await prisma.pushSubscription.delete({
         where: { endpoint },
       });
     }
 
     if (deviceId) {
-      await (prisma.pushSubscription as any).deleteMany({
+      await prisma.pushSubscription.deleteMany({
         where: {
           deviceId,
           userId: session.user.id,

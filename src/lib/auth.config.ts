@@ -53,16 +53,18 @@ export const authConfig = {
         }
         // Allow API routes for field app functionality
         if (isApiRoute) {
-          // Restrict admin-only APIs
-          const adminOnlyApis = [
+          // Restrict admin/management-only APIs
+          const restrictedApis = [
             "/api/divisions",
             "/api/users",
             "/api/programs",
+            "/api/management",
+            "/api/sidafa",
           ];
-          const isAdminApi = adminOnlyApis.some(
+          const isRestrictedApi = restrictedApis.some(
             (api) => pathname.startsWith(api) && !pathname.includes("/field")
           );
-          if (isAdminApi && !pathname.includes("sessions")) {
+          if (isRestrictedApi && !pathname.includes("sessions")) {
             return Response.redirect(new URL("/field/today", nextUrl));
           }
         }

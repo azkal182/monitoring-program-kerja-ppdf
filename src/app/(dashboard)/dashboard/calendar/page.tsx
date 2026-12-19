@@ -16,12 +16,14 @@ import {
   ChevronLeft,
   ChevronRight,
   ListChecks,
-  Sun,
-  Loader2,
-  Minus,
   Plus,
   Download,
 } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  EmptyState,
+  LoadingState,
+} from "@/components/dashboard/page-state";
 
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
@@ -66,16 +68,6 @@ const SCHEDULE_INDICATOR_COLOR: Record<CalendarEvent["scheduleType"] | string, s
     CUSTOM: "#f59e0b", // amber-500
     AGENDA: "#f59e0b", // amber-500
   };
-
-const WEEKDAY_LABELS = [
-  "Minggu",
-  "Senin",
-  "Selasa",
-  "Rabu",
-  "Kamis",
-  "Jumat",
-  "Sabtu",
-];
 
 type EventsByDate = Record<string, CalendarEvent[]>;
 
@@ -249,16 +241,14 @@ export default function CalendarPage() {
               Zona waktu: {timezone.replace("_", " ")} •{" "}
               {isFetching && (
                 <span className="inline-flex items-center gap-1 text-primary">
-                  <Loader2 className="h-3 w-3 animate-spin" /> Memuat ulang
+                  <Spinner className="size-3" /> Memuat ulang
                 </span>
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading && (
-              <div className="flex min-h-[320px] items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
+              <LoadingState label="Memuat kalender..." className="min-h-[320px]" />
             )}
             {!isLoading && (
               <Calendar
@@ -303,11 +293,12 @@ export default function CalendarPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {selectedDayEvents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-muted/30 py-8 px-4 text-center">
-                <ListChecks className="h-10 w-10 text-muted-foreground/30 mb-3" />
-                <p className="text-sm font-medium text-muted-foreground">Tidak ada agenda atau program</p>
-                <p className="text-xs text-muted-foreground/80 mt-1">Belum ada aktivitas yang terjadwal untuk tanggal ini.</p>
-              </div>
+              <EmptyState
+                icon={ListChecks}
+                title="Tidak ada agenda atau program"
+                description="Belum ada aktivitas yang terjadwal untuk tanggal ini."
+                className="border-dashed"
+              />
             ) : (
               <div className="space-y-3">
                 {selectedDayEvents.map((event) => (
@@ -376,11 +367,11 @@ export default function CalendarPage() {
         </CardHeader>
         <CardContent className="space-y-6">
           {monthlyPrograms.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-muted/30 py-10 px-4 text-center">
-              <CalendarDays className="h-12 w-12 text-muted-foreground/30 mb-4" />
-              <p className="text-sm font-medium text-muted-foreground">Tidak ada program bulan ini</p>
-              <p className="text-xs text-muted-foreground/80 mt-1">Anda dapat menikmati waktu luang atau menjadwalkan program baru.</p>
-            </div>
+            <EmptyState
+              icon={CalendarDays}
+              title="Tidak ada program bulan ini"
+              description="Belum ada agenda atau program bulanan yang terjadwal pada bulan ini."
+            />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {monthlyPrograms.map((program) => (

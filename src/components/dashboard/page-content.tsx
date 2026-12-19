@@ -52,7 +52,7 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="space-y-1.5">
+      <div className="min-w-0 flex-1 space-y-1.5">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
           {title}
         </h1>
@@ -62,7 +62,7 @@ export function PageHeader({
           </p>
         ) : null}
       </div>
-      {actions ? <div className="w-full sm:w-auto">{actions}</div> : null}
+      {actions ? <div className="w-full shrink-0 sm:w-auto">{actions}</div> : null}
     </header>
   );
 }

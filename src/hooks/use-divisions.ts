@@ -1,17 +1,21 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { PaginatedResponse } from "@/lib/pagination";
 
 export interface Division {
   id: string;
   name: string;
   description: string | null;
   phoneNumber: string | null;
+  isActive: boolean;
+  defaultHasMembers: boolean;
   createdAt: string;
   updatedAt: string;
   _count?: {
     users: number;
     programs: number;
+    periodCabinets?: number;
   };
 }
 
@@ -45,11 +49,18 @@ export interface DivisionInput {
   name: string;
   description?: string;
   phoneNumber?: string;
+  isActive?: boolean;
+  defaultHasMembers?: boolean;
 }
 
 interface FetchDivisionsParams {
   limit?: number;
   offset?: number;
+  activeOnly?: boolean;
+  status?: "all" | "active" | "archived";
+  search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 async function fetchDivisions(params?: FetchDivisionsParams): Promise<Division[]> {
@@ -58,9 +69,30 @@ async function fetchDivisions(params?: FetchDivisionsParams): Promise<Division[]
     searchParams.set("limit", String(params.limit));
   if (typeof params?.offset === "number")
     searchParams.set("offset", String(params.offset));
+  if (params?.activeOnly) searchParams.set("activeOnly", "true");
+  if (params?.status && params.status !== "all")
+    searchParams.set("status", params.status);
+  if (params?.search) searchParams.set("search", params.search);
 
   const query = searchParams.toString();
   const res = await fetch(`/api/divisions${query ? `?${query}` : ""}`);
+  if (!res.ok) throw new Error("Failed to fetch divisions");
+  return res.json();
+}
+
+async function fetchPaginatedDivisions(
+  params?: FetchDivisionsParams
+): Promise<PaginatedResponse<Division>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("paginated", "true");
+  searchParams.set("page", String(params?.page ?? 1));
+  searchParams.set("pageSize", String(params?.pageSize ?? 10));
+  if (params?.status && params.status !== "all")
+    searchParams.set("status", params.status);
+  if (params?.activeOnly) searchParams.set("activeOnly", "true");
+  if (params?.search?.trim()) searchParams.set("search", params.search.trim());
+
+  const res = await fetch(`/api/divisions?${searchParams.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch divisions");
   return res.json();
 }
@@ -112,6 +144,14 @@ export function useDivisions(params?: FetchDivisionsParams) {
   return useQuery({
     queryKey: ["divisions", params],
     queryFn: () => fetchDivisions(params),
+  });
+}
+
+export function usePaginatedDivisions(params?: FetchDivisionsParams) {
+  return useQuery({
+    queryKey: ["divisions", "paginated", params],
+    queryFn: () => fetchPaginatedDivisions(params),
+    placeholderData: (prev) => prev,
   });
 }
 

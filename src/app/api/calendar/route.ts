@@ -8,11 +8,10 @@ import {
 import {
   APP_TIME_ZONE,
   getJakartaDateKey,
-  getJakartaDayIndex,
   toJakartaDate,
   formatInJakarta,
 } from "@/lib/timezone";
-import { eachDayOfInterval, endOfMonth, startOfMonth, getDaysInMonth } from "date-fns";
+import { endOfMonth, startOfMonth, getDaysInMonth } from "date-fns";
 
 interface CalendarEvent {
   programId: string;
@@ -81,7 +80,7 @@ export async function GET(request: NextRequest) {
 
     const eventsByDate = new Map<string, CalendarEvent[]>();
     const programSummaries: CalendarProgramSummary[] = [];
-    let hasDailyPrograms = false;
+    const hasDailyPrograms = false;
 
     for (const program of programs) {
       const eventDates = new Set<string>();

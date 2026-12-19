@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { Prisma, ScheduleType } from "@/generated/prisma/client";
 import { programSchema } from "@/lib/validations/program";
 import { startOfJakartaDayUtc } from "@/lib/timezone";
-import { parsePagination } from "@/lib/pagination";
+import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
 
-const SCHEDULE_TYPE_ORDER: Record<string, number> = {
-  DAILY: 0,
-  WEEKLY: 1,
-  MONTHLY: 2,
-  CUSTOM: 3,
-};
+const VALID_SCHEDULE_TYPES = new Set<string>(Object.values(ScheduleType));
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,41 +19,92 @@ export async function GET(request: NextRequest) {
     const divisionId = searchParams.get("divisionId");
     const isActive = searchParams.get("isActive");
     const scheduleTypesStr = searchParams.get("scheduleTypes");
-    const scheduleTypes = scheduleTypesStr ? scheduleTypesStr.split(",") : null;
-    const { take, skip } = parsePagination(searchParams);
+    const scheduleTypes = scheduleTypesStr
+      ? scheduleTypesStr
+          .split(",")
+          .filter((t): t is ScheduleType => VALID_SCHEDULE_TYPES.has(t))
+      : null;
+    const pagination = parsePagination(searchParams);
 
     // Non-admin users can only see their division's programs
     const userDivisionId =
       session.user.role !== "ADMIN" ? session.user.divisionId : null;
 
+    const where: Prisma.ProgramWhereInput = {
+      ...(divisionId && { divisionId }),
+      ...(userDivisionId && { divisionId: userDivisionId }),
+      ...(isActive !== null && { isActive: isActive === "true" }),
+      ...(scheduleTypes &&
+        scheduleTypes.length > 0 && {
+          scheduleType: { in: scheduleTypes },
+        }),
+      ...(pagination.search
+        ? {
+            OR: [
+              { name: { contains: pagination.search, mode: "insensitive" } },
+              {
+                description: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+              {
+                division: {
+                  name: { contains: pagination.search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const orderBy: Prisma.ProgramOrderByWithRelationInput[] = [
+      { scheduleType: "asc" },
+      { division: { name: "asc" } },
+      { name: "asc" },
+    ];
+
+    if (pagination.isPaginated) {
+      const [programs, total] = await Promise.all([
+        prisma.program.findMany({
+          where,
+          include: {
+            division: { select: { id: true, name: true } },
+            _count: { select: { schedules: true } },
+          },
+          take: pagination.take,
+          skip: pagination.skip,
+          orderBy,
+        }),
+        prisma.program.count({ where }),
+      ]);
+
+      return NextResponse.json(
+        buildPaginatedResponse(
+          programs,
+          total,
+          pagination.page,
+          pagination.pageSize
+        )
+      );
+    }
+
     const programs = await prisma.program.findMany({
-      where: {
-        ...(divisionId && { divisionId }),
-        ...(userDivisionId && { divisionId: userDivisionId }),
-        ...(isActive !== null && { isActive: isActive === "true" }),
-        ...(scheduleTypes && { scheduleType: { in: scheduleTypes as any[] } }),
-      },
+      where,
       include: {
         division: { select: { id: true, name: true } },
         _count: { select: { schedules: true } },
       },
-      ...(typeof take === "number" && take > 0 ? { take } : {}),
-      ...(typeof skip === "number" && skip > 0 ? { skip } : {}),
-      orderBy: [{ division: { name: "asc" } }, { name: "asc" }],
+      ...(typeof pagination.take === "number" && pagination.take > 0
+        ? { take: pagination.take }
+        : {}),
+      ...(typeof pagination.skip === "number" && pagination.skip > 0
+        ? { skip: pagination.skip }
+        : {}),
+      orderBy,
     });
 
-    const sorted = programs.sort((a, b) => {
-      const typeOrder =
-        (SCHEDULE_TYPE_ORDER[a.scheduleType] ?? 99) -
-        (SCHEDULE_TYPE_ORDER[b.scheduleType] ?? 99);
-      if (typeOrder !== 0) return typeOrder;
-      // secondary: division name, then program name (already from DB but preserve after sort)
-      const divOrder = a.division.name.localeCompare(b.division.name);
-      if (divOrder !== 0) return divOrder;
-      return a.name.localeCompare(b.name);
-    });
-
-    return NextResponse.json(sorted);
+    return NextResponse.json(programs);
   } catch (error) {
     console.error("Error fetching programs:", error);
     return NextResponse.json(

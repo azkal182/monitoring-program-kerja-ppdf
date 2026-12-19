@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
-import { AlertCircle, CalendarClock, Check, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { DatePicker } from "@/components/shared/date-picker";
 
 import {
   Dialog,
@@ -121,8 +121,8 @@ export function AddEventDialog({
 
       onSuccess();
       handleClose();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
       setIsSubmitting(false);
     }
@@ -164,8 +164,8 @@ export function AddEventDialog({
 
       onSuccess();
       handleClose();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
       setIsSubmitting(false);
     }
@@ -183,17 +183,19 @@ export function AddEventDialog({
 
         <div className="space-y-2">
           <Label htmlFor="formDate">Tanggal Pelaksanaan</Label>
-          <Input 
-            id="formDate"
-            type="date"
+          <DatePicker
             value={formDate}
-            onChange={(e) => setFormDate(e.target.value)}
+            onChange={(nextDate) => setFormDate(nextDate)}
+            className="w-full"
           />
         </div>
 
         {existingEvents.length > 0 && (
-          <Alert variant="default" className="bg-amber-500/15 text-amber-600 border-amber-500/30">
-            <AlertCircle className="h-4 w-4 stroke-amber-600" />
+          <Alert
+            variant="default"
+            className="border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+          >
+            <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             <AlertTitle>Peringatan Bentrok ({existingEvents.length} Jadwal)</AlertTitle>
             <AlertDescription className="space-y-2 mt-2">
               <p>Terdapat jadwal lain pada tanggal ini. Anda tetap dapat menyimpannya.</p>
@@ -224,7 +226,11 @@ export function AddEventDialog({
           </Alert>
         )}
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="w-full">
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as "agenda" | "program")}
+          className="w-full"
+        >
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="agenda">Agenda Utama</TabsTrigger>
             <TabsTrigger value="program">Program Bulanan</TabsTrigger>

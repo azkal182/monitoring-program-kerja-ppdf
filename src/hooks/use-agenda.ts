@@ -1,9 +1,47 @@
 import { Prisma } from "@/generated/prisma/client";
+import type { PaginatedResponse } from "@/lib/pagination";
 import { AgendaInput } from "@/lib/validations/agenda";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 type agenda = Prisma.AgendaGetPayload<{}>;
+
+export interface FetchAgendasParams {
+  quarterId?: string;
+  month?: string;
+  status?: "all" | "completed" | "pending";
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+async function fetchPaginatedAgendas(
+  params?: FetchAgendasParams
+): Promise<PaginatedResponse<agenda>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("paginated", "true");
+  searchParams.set("page", String(params?.page ?? 1));
+  searchParams.set("pageSize", String(params?.pageSize ?? 10));
+  if (params?.quarterId) searchParams.set("quarterId", params.quarterId);
+  if (params?.month && params.month !== "all")
+    searchParams.set("month", params.month);
+  if (params?.status && params.status !== "all")
+    searchParams.set("status", params.status);
+  if (params?.search?.trim()) searchParams.set("search", params.search.trim());
+
+  const res = await fetch(`/api/agendas?${searchParams.toString()}`);
+  if (!res.ok) {
+    let message = "Failed to fetch agendas";
+    try {
+      const error = await res.json();
+      message = error?.error ?? message;
+    } catch {
+      // ignore parsing error
+    }
+    throw new Error(message);
+  }
+  return res.json();
+}
 
 async function fetchAgendas(): Promise<agenda[]> {
   const res = await fetch("/api/agendas");
@@ -82,6 +120,14 @@ export const useAgendas = () => {
   return useQuery({
     queryKey: ["agendas"],
     queryFn: fetchAgendas,
+  });
+};
+
+export const usePaginatedAgendas = (params?: FetchAgendasParams) => {
+  return useQuery({
+    queryKey: ["agendas", "paginated", params],
+    queryFn: () => fetchPaginatedAgendas(params),
+    placeholderData: (prev) => prev,
   });
 };
 

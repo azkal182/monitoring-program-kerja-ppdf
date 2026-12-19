@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { PaginatedResponse } from "@/lib/pagination";
 
 export interface Deadline {
   id: string;
@@ -26,6 +27,10 @@ export interface DeadlineInput {
 interface FetchDeadlinesParams {
   month?: string; // yyyy-mm
   divisionId?: string;
+  status?: "all" | "completed" | "pending";
+  search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 async function fetchDeadlines(
@@ -37,6 +42,24 @@ async function fetchDeadlines(
 
   const query = searchParams.toString();
   const res = await fetch(`/api/deadlines${query ? `?${query}` : ""}`);
+  if (!res.ok) throw new Error("Failed to fetch deadlines");
+  return res.json();
+}
+
+async function fetchPaginatedDeadlines(
+  params?: FetchDeadlinesParams
+): Promise<PaginatedResponse<Deadline>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("paginated", "true");
+  searchParams.set("page", String(params?.page ?? 1));
+  searchParams.set("pageSize", String(params?.pageSize ?? 10));
+  if (params?.month) searchParams.set("month", params.month);
+  if (params?.divisionId) searchParams.set("divisionId", params.divisionId);
+  if (params?.status && params.status !== "all")
+    searchParams.set("status", params.status);
+  if (params?.search?.trim()) searchParams.set("search", params.search.trim());
+
+  const res = await fetch(`/api/deadlines?${searchParams.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch deadlines");
   return res.json();
 }
@@ -79,6 +102,14 @@ export function useDeadlines(params?: FetchDeadlinesParams) {
   return useQuery({
     queryKey: ["deadlines", params],
     queryFn: () => fetchDeadlines(params),
+  });
+}
+
+export function usePaginatedDeadlines(params?: FetchDeadlinesParams) {
+  return useQuery({
+    queryKey: ["deadlines", "paginated", params],
+    queryFn: () => fetchPaginatedDeadlines(params),
+    placeholderData: (prev) => prev,
   });
 }
 

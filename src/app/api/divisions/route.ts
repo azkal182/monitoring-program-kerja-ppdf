@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { divisionSchema } from "@/lib/validations/division";
-import { parsePagination } from "@/lib/pagination";
+import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,17 +13,77 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const { take, skip } = parsePagination(searchParams);
+    const activeOnly = searchParams.get("activeOnly") === "true";
+    const statusFilter = searchParams.get("status");
+    const pagination = parsePagination(searchParams);
+
+    const where: Prisma.DivisionWhereInput = {
+      ...(activeOnly || statusFilter === "active"
+        ? { isActive: true }
+        : statusFilter === "archived"
+          ? { isActive: false }
+          : {}),
+      ...(pagination.search
+        ? {
+            OR: [
+              { name: { contains: pagination.search, mode: "insensitive" } },
+              {
+                description: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+              {
+                phoneNumber: {
+                  contains: pagination.search,
+                  mode: "insensitive",
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    if (pagination.isPaginated) {
+      const [divisions, total] = await Promise.all([
+        prisma.division.findMany({
+          where,
+          include: {
+            _count: {
+              select: { users: true, programs: true, periodCabinets: true },
+            },
+          },
+          take: pagination.take,
+          skip: pagination.skip,
+          orderBy: [{ isActive: "desc" }, { name: "asc" }],
+        }),
+        prisma.division.count({ where }),
+      ]);
+
+      return NextResponse.json(
+        buildPaginatedResponse(
+          divisions,
+          total,
+          pagination.page,
+          pagination.pageSize
+        )
+      );
+    }
 
     const divisions = await prisma.division.findMany({
+      where,
       include: {
         _count: {
-          select: { users: true, programs: true },
+          select: { users: true, programs: true, periodCabinets: true },
         },
       },
-      ...(typeof take === "number" && take > 0 ? { take } : {}),
-      ...(typeof skip === "number" && skip > 0 ? { skip } : {}),
-      orderBy: { name: "asc" },
+      ...(typeof pagination.take === "number" && pagination.take > 0
+        ? { take: pagination.take }
+        : {}),
+      ...(typeof pagination.skip === "number" && pagination.skip > 0
+        ? { skip: pagination.skip }
+        : {}),
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
     });
 
     return NextResponse.json(divisions);

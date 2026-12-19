@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useCallback } from "react";
-import { Camera, RefreshCw, Check } from "lucide-react";
+import { useRef, useState, useCallback, useEffect } from "react";
+import { Camera, RefreshCw, Check, ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -29,35 +29,45 @@ export function PhotoCaptureDialog({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [hasStream, setHasStream] = useState(false);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [cameraError, setCameraError] = useState<string | null>(null);
 
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setHasStream(false);
+  }, []);
+
   const startCamera = useCallback(async () => {
     try {
       setCameraError(null);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError("Browser tidak mendukung kamera langsung. Gunakan Pilih File.");
+        return;
+      }
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
         audio: false,
       });
-      setStream(mediaStream);
+      streamRef.current = mediaStream;
+      setHasStream(true);
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
       }
-    } catch (error) {
-      console.error("Camera error:", error);
-      setCameraError("Tidak dapat mengakses kamera. Silakan gunakan upload file.");
+    } catch {
+      setCameraError("Kamera web tidak dapat diakses. Gunakan Pilih File.");
     }
   }, []);
 
-  const stopCamera = useCallback(() => {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
-    }
-  }, [stream]);
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
 
   const handleOpenChange = (newOpen: boolean) => {
     if (!newOpen) {
@@ -66,7 +76,7 @@ export function PhotoCaptureDialog({
       setCaption("");
       setCameraError(null);
     } else {
-      startCamera();
+      void startCamera();
     }
     onOpenChange(newOpen);
   };
@@ -82,7 +92,7 @@ export function PhotoCaptureDialog({
     const ctx = canvas.getContext("2d");
     if (ctx) {
       ctx.drawImage(video, 0, 0);
-      const imageData = canvas.toDataURL("image/jpeg", 0.8);
+      const imageData = canvas.toDataURL("image/jpeg", 0.85);
       setCapturedImage(imageData);
       stopCamera();
     }
@@ -90,7 +100,7 @@ export function PhotoCaptureDialog({
 
   const retakePhoto = () => {
     setCapturedImage(null);
-    startCamera();
+    void startCamera();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -113,14 +123,14 @@ export function PhotoCaptureDialog({
 
   const handleSubmit = async () => {
     if (!capturedImage) return;
-
-    // Tutup dialog segera agar progress bar di halaman terlihat
+    const snapshot = capturedImage;
+    const note = caption;
     handleOpenChange(false);
 
     try {
-      await onCapture(capturedImage, caption);
+      await onCapture(snapshot, note);
     } catch {
-      // Error sudah ditangani di hook (ditampilkan via UploadProgress)
+      // Handled via UploadProgress
     }
   };
 
@@ -128,15 +138,14 @@ export function PhotoCaptureDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Ambil Foto</DialogTitle>
+          <DialogTitle>Kamera Web</DialogTitle>
           <DialogDescription>
-            Ambil foto bukti pelaksanaan program
+            Ambil foto langsung dari kamera perangkat atau pilih file
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Camera / Preview */}
-          <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-black">
             {!capturedImage ? (
               <>
                 <video
@@ -153,18 +162,17 @@ export function PhotoCaptureDialog({
                 )}
               </>
             ) : (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={capturedImage}
-                alt="Captured"
+                alt="Hasil tangkapan"
                 className="h-full w-full object-cover"
               />
             )}
           </div>
 
-          {/* Hidden canvas for capture */}
           <canvas ref={canvasRef} className="hidden" />
 
-          {/* Hidden file input */}
           <input
             ref={fileInputRef}
             type="file"
@@ -174,10 +182,9 @@ export function PhotoCaptureDialog({
             onChange={handleFileSelect}
           />
 
-          {/* Caption input */}
           {capturedImage && (
             <Input
-              placeholder="Tambah keterangan (opsional)"
+              placeholder="Tambah keterangan foto (opsional)"
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
             />
@@ -192,12 +199,13 @@ export function PhotoCaptureDialog({
                 className="w-full sm:w-auto"
                 onClick={() => fileInputRef.current?.click()}
               >
+                <ImagePlus className="mr-2 h-4 w-4" />
                 Pilih File
               </Button>
               <Button
                 className="w-full sm:w-auto"
                 onClick={capturePhoto}
-                disabled={!stream}
+                disabled={!hasStream}
               >
                 <Camera className="mr-2 h-4 w-4" />
                 Ambil Foto
@@ -207,14 +215,15 @@ export function PhotoCaptureDialog({
             <>
               <Button
                 variant="outline"
+                className="w-full sm:w-auto"
                 onClick={retakePhoto}
               >
                 <RefreshCw className="mr-2 h-4 w-4" />
                 Ambil Ulang
               </Button>
-              <Button onClick={handleSubmit}>
+              <Button className="w-full sm:w-auto" onClick={handleSubmit}>
                 <Check className="mr-2 h-4 w-4" />
-                Simpan
+                Upload Foto
               </Button>
             </>
           )}

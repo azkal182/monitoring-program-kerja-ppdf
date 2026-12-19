@@ -9,13 +9,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (getUploadMode() !== "signed") {
-      return NextResponse.json(
-        { error: "Signed upload tidak tersedia untuk storage driver ini" },
-        { status: 400 }
-      );
-    }
-
     const authSession = await auth();
     if (!authSession?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -72,13 +65,17 @@ export async function POST(
       );
     }
 
+    if (getUploadMode() !== "signed") {
+      return NextResponse.json({ mode: "proxy" });
+    }
+
     const result = await generateSignedUpload(
       `sessions/${sessionId}/documents`,
       fileName,
       contentType
     );
 
-    return NextResponse.json(result);
+    return NextResponse.json({ mode: "signed", ...result });
   } catch (error) {
     console.error("Error generating signed URL for document:", error);
     return NextResponse.json(

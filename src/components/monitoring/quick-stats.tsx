@@ -1,13 +1,15 @@
-import { Card, CardContent } from "@/components/ui/card";
 import {
   FileText,
   CheckCircle,
   AlertTriangle,
   XCircle,
   Clock,
-  LucideIcon
+  type LucideIcon,
 } from "lucide-react";
+
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 
 interface QuickStatsProps {
   stats: {
@@ -24,21 +26,27 @@ interface StatCardProps {
   title: string;
   value: number;
   icon: LucideIcon;
-  color?: string;
-  iconColor?: string;
+  badgeClass: string;
 }
 
-function StatCard({ title, value, icon: Icon, color = "bg-slate-100", iconColor = "text-slate-600" }: StatCardProps) {
+function StatCard({ title, value, icon: Icon, badgeClass }: StatCardProps) {
   return (
     <Card>
       <CardContent className="p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex-1">
-            <p className="text-sm text-muted-foreground mb-1">{title}</p>
-            <p className="text-2xl font-bold">{value}</p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 truncate text-xs font-medium text-muted-foreground">
+              {title}
+            </p>
+            <p className="text-2xl font-bold tracking-tight">{value}</p>
           </div>
-          <div className={`flex h-12 w-12 items-center justify-center rounded-full ${color}`}>
-            <Icon className={`h-6 w-6 ${iconColor}`} />
+          <div
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+              badgeClass
+            )}
+          >
+            <Icon className="h-5 w-5" />
           </div>
         </div>
       </CardContent>
@@ -49,54 +57,49 @@ function StatCard({ title, value, icon: Icon, color = "bg-slate-100", iconColor 
 export function QuickStats({ stats }: QuickStatsProps) {
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         <StatCard
           title="Total Jadwal"
           value={stats.totalSchedules}
           icon={FileText}
-          color="bg-blue-100"
-          iconColor="text-blue-600"
+          badgeClass="bg-primary/10 text-primary"
         />
         <StatCard
           title="Selesai"
           value={stats.completed}
           icon={CheckCircle}
-          color="bg-green-100"
-          iconColor="text-green-600"
+          badgeClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
         />
         <StatCard
           title="Ada Kendala"
           value={stats.completedWithIssue}
           icon={AlertTriangle}
-          color="bg-orange-100"
-          iconColor="text-orange-600"
+          badgeClass="bg-amber-500/10 text-amber-600 dark:text-amber-400"
         />
         <StatCard
           title="Tidak Terlaksana"
           value={stats.notExecuted}
           icon={XCircle}
-          color="bg-red-100"
-          iconColor="text-red-600"
+          badgeClass="bg-destructive/10 text-destructive"
         />
         <StatCard
           title="Belum Terlaksana"
           value={stats.pending}
           icon={Clock}
-          color="bg-slate-100"
-          iconColor="text-slate-600"
+          badgeClass="bg-muted text-muted-foreground"
         />
       </div>
 
-      {/* Completion Rate Card */}
       <Card>
         <CardContent className="p-4">
-          <div className="flex items-center justify-between mb-2">
+          <div className="mb-2 flex items-center justify-between">
             <p className="text-sm font-medium">Tingkat Penyelesaian</p>
             <p className="text-2xl font-bold">{stats.completionRate}%</p>
           </div>
           <Progress value={stats.completionRate} className="h-2" />
-          <p className="text-xs text-muted-foreground mt-2">
-            {stats.completed + stats.completedWithIssue} dari {stats.totalSchedules} program terlaksana
+          <p className="mt-2 text-xs text-muted-foreground">
+            {stats.completed + stats.completedWithIssue} dari{" "}
+            {stats.totalSchedules} program terlaksana
           </p>
         </CardContent>
       </Card>

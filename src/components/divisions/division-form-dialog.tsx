@@ -11,6 +11,7 @@ import { useCreateDivision, useUpdateDivision, type Division } from "@/hooks/use
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -50,6 +51,8 @@ export function DivisionFormDialog({
       name: division?.name || "",
       description: division?.description || "",
       phoneNumber: division?.phoneNumber || "",
+      isActive: division?.isActive ?? true,
+      defaultHasMembers: division?.defaultHasMembers ?? true,
     },
   });
 
@@ -60,9 +63,17 @@ export function DivisionFormDialog({
         name: division.name,
         description: division.description || "",
         phoneNumber: division.phoneNumber || "",
+        isActive: division.isActive,
+        defaultHasMembers: division.defaultHasMembers,
       });
     } else {
-      form.reset({ name: "", description: "", phoneNumber: "" });
+      form.reset({
+        name: "",
+        description: "",
+        phoneNumber: "",
+        isActive: true,
+        defaultHasMembers: true,
+      });
     }
   }, [division, form]);
 
@@ -146,6 +157,52 @@ export function DivisionFormDialog({
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="defaultHasMembers"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-sm font-medium">
+                      Memiliki Anggota Kabinet
+                    </FormLabel>
+                    <p className="text-xs text-muted-foreground">
+                      Nonaktifkan jika kabinet hanya diisi ketua tanpa anggota
+                    </p>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value ?? true}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            {isEditing && (
+              <FormField
+                control={form.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                    <div className="space-y-0.5">
+                      <FormLabel className="text-sm font-medium">
+                        Status Aktif
+                      </FormLabel>
+                      <p className="text-xs text-muted-foreground">
+                        Arsipkan divisi tanpa menghapus riwayat laporan
+                      </p>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value ?? true}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            )}
             <DialogFooter>
               <Button
                 type="button"

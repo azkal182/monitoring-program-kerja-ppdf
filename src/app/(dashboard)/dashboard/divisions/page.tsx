@@ -9,14 +9,21 @@ import {
   Trash2,
   Building2,
   Eye,
+  Archive,
+  RotateCcw,
+  Search,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
-  useDivisions,
+  usePaginatedDivisions,
   useDeleteDivision,
+  useUpdateDivision,
   type Division,
 } from "@/hooks/use-divisions";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useConfirmation } from "@/contexts/confirmation-context";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -39,24 +46,63 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
 import { DivisionFormDialog } from "@/components/divisions/division-form-dialog";
 import { PageContent } from "@/components/dashboard/page-content";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/dashboard/page-state";
+import { DataPagination } from "@/components/shared/data-pagination";
 
 export default function DivisionsPage() {
   const [page, setPage] = useState(1);
-  const pageSize = 10;
-  const { data: divisions, isLoading } = useDivisions({
-    limit: pageSize,
-    offset: (page - 1) * pageSize,
+  const [pageSize, setPageSize] = useState(10);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("all");
+  const [searchInput, setSearchInput] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
+
+  const {
+    data: response,
+    isLoading,
+    isError,
+    refetch,
+  } = usePaginatedDivisions({
+    status: statusFilter,
+    search: debouncedSearch || undefined,
+    page,
+    pageSize,
   });
+
+  const divisions = response?.data ?? [];
+  const meta = response?.meta ?? {
+    total: 0,
+    page,
+    pageSize,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
   const deleteMutation = useDeleteDivision();
+  const updateMutation = useUpdateDivision();
+  const { confirm } = useConfirmation();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedDivision, setSelectedDivision] = useState<Division | null>(
-    null
-  );
-  const hasNextPage = (divisions?.length ?? 0) === pageSize;
-  const hasPrevPage = page > 1;
+  const [selectedDivision, setSelectedDivision] = useState<Division | null>(null);
 
   function handleEdit(division: Division) {
     setSelectedDivision(division);
@@ -68,8 +114,50 @@ export default function DivisionsPage() {
     setDialogOpen(true);
   }
 
+  async function handleToggleActive(division: Division) {
+    const nextActive = !division.isActive;
+    const confirmed = await confirm({
+      title: nextActive
+        ? `Aktifkan kembali "${division.name}"?`
+        : `Arsipkan "${division.name}"?`,
+      description: nextActive
+        ? "Departemen akan kembali muncul pada pilihan aktif."
+        : "Departemen akan diarsipkan tanpa menghapus riwayat laporan atau kepengurusan.",
+      confirmLabel: nextActive ? "Aktifkan" : "Arsipkan",
+      variant: nextActive ? "success" : "warning",
+    });
+
+    if (!confirmed) return;
+
+    try {
+      await updateMutation.mutateAsync({
+        id: division.id,
+        name: division.name,
+        description: division.description ?? undefined,
+        phoneNumber: division.phoneNumber ?? undefined,
+        isActive: nextActive,
+        defaultHasMembers: division.defaultHasMembers,
+      });
+      toast.success(
+        nextActive ? "Divisi diaktifkan kembali" : "Divisi diarsipkan"
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Gagal memperbarui status divisi"
+      );
+    }
+  }
+
   async function handleDelete(division: Division) {
-    if (!confirm(`Hapus divisi "${division.name}"?`)) return;
+    const confirmed = await confirm({
+      title: `Hapus divisi "${division.name}"?`,
+      description:
+        "Hanya divisi tanpa riwayat program, pengguna, deadline, atau kepengurusan yang dapat dihapus permanen.",
+      confirmLabel: "Ya, Hapus",
+      variant: "danger",
+    });
+
+    if (!confirmed) return;
 
     try {
       await deleteMutation.mutateAsync(division.id);
@@ -80,6 +168,8 @@ export default function DivisionsPage() {
       );
     }
   }
+
+  const hasFilter = Boolean(debouncedSearch) || statusFilter !== "all";
 
   return (
     <PageContent
@@ -92,218 +182,353 @@ export default function DivisionsPage() {
         </Button>
       }
     >
-
       <Card>
-        <CardHeader>
-          <CardTitle>Daftar Departemen/Asrama</CardTitle>
-          <CardDescription>
-            Semua Departemen/Asrama yang terdaftar di sistem
-          </CardDescription>
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Daftar Departemen/Asrama</CardTitle>
+              <CardDescription>
+                Semua Departemen/Asrama yang terdaftar di sistem
+              </CardDescription>
+            </div>
+            {meta.total > 0 && (
+              <Badge variant="outline" className="w-fit">
+                {meta.total} departemen
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <InputGroup className="w-full sm:max-w-xs">
+              <InputGroupAddon>
+                <Search className="h-4 w-4" />
+              </InputGroupAddon>
+              <InputGroupInput
+                placeholder="Cari nama atau deskripsi..."
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  setPage(1);
+                }}
+              />
+              {searchInput && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Hapus pencarian"
+                    onClick={() => {
+                      setSearchInput("");
+                      setPage(1);
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+
+            <Select
+              value={statusFilter}
+              onValueChange={(value: "all" | "active" | "archived") => {
+                setStatusFilter(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-44">
+                <SelectValue placeholder="Status Departemen" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua Status</SelectItem>
+                <SelectItem value="active">Aktif</SelectItem>
+                <SelectItem value="archived">Diarsipkan</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </CardHeader>
+
         <CardContent>
           {isLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-            </div>
-          ) : divisions?.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <Building2 className="h-12 w-12 text-muted-foreground/50 mb-4" />
-              <p className="text-muted-foreground">Belum ada divisi</p>
-              <Button onClick={handleCreate} variant="link">
-                Tambah Departemen pertama
-              </Button>
-            </div>
+            <LoadingState label="Memuat data departemen..." />
+          ) : isError ? (
+            <ErrorState
+              title="Gagal memuat departemen"
+              description="Terjadi kesalahan saat mengambil daftar departemen."
+              onRetry={() => refetch()}
+            />
+          ) : divisions.length === 0 ? (
+            <EmptyState
+              icon={Building2}
+              title={
+                hasFilter
+                  ? "Tidak ada departemen yang cocok"
+                  : "Belum ada departemen"
+              }
+              description={
+                hasFilter
+                  ? "Coba ubah kata kunci pencarian atau filter status."
+                  : "Tambahkan departemen atau asrama pertama untuk mulai membuat program kerja."
+              }
+              action={
+                hasFilter ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSearchInput("");
+                      setStatusFilter("all");
+                      setPage(1);
+                    }}
+                  >
+                    Reset Filter
+                  </Button>
+                ) : (
+                  <Button onClick={handleCreate}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Tambah Departemen
+                  </Button>
+                )
+              }
+            />
           ) : (
             <>
-              <div className="hidden lg:block">
-                <div className="overflow-x-auto">
-                <Table className="min-w-[860px]">
+              <div className="hidden lg:block overflow-x-auto">
+                <Table className="min-w-[820px]">
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-14 text-center">No</TableHead>
                       <TableHead>Nama</TableHead>
                       <TableHead>Deskripsi</TableHead>
-                      {/* <TableHead className="text-center">Anggota</TableHead> */}
+                      <TableHead className="text-center">Status</TableHead>
                       <TableHead className="text-center">Program</TableHead>
-                      <TableHead className="w-10">Aksi</TableHead>
+                      <TableHead className="w-16 text-right">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {divisions?.map((division) => (
-                      <TableRow key={division.id}>
-                        <TableCell className="font-medium">
-                          <div className="space-y-0.5">
-                            <div>{division.name}</div>
-                            {division.phoneNumber && (
-                              <div className="text-xs text-muted-foreground">
-                                {division.phoneNumber}
-                              </div>
+                    {divisions.map((division, index) => {
+                      const rowNumber = (meta.page - 1) * meta.pageSize + index + 1;
+                      return (
+                        <TableRow key={division.id}>
+                          <TableCell className="text-center text-muted-foreground tabular-nums">
+                            {rowNumber}
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            <div className="space-y-0.5">
+                              <Link
+                                href={`/dashboard/divisions/${division.id}`}
+                                className="hover:underline"
+                              >
+                                {division.name}
+                              </Link>
+                              {division.phoneNumber && (
+                                <div className="text-xs text-muted-foreground">
+                                  {division.phoneNumber}
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground max-w-[360px]">
+                            {division.description ? (
+                              <p
+                                className="line-clamp-2 break-words"
+                                title={division.description}
+                              >
+                                {division.description}
+                              </p>
+                            ) : (
+                              "-"
                             )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <div className="flex flex-col items-center gap-1">
+                              <Badge
+                                variant={division.isActive ? "default" : "secondary"}
+                              >
+                                {division.isActive ? "Aktif" : "Diarsipkan"}
+                              </Badge>
+                              {!division.defaultHasMembers && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  Tanpa anggota
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant="outline">
+                              {division._count?.programs ?? 0}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Menu aksi ${division.name}`}
+                                >
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                  <Link
+                                    href={`/dashboard/divisions/${division.id}`}
+                                    className="flex items-center"
+                                  >
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    Detail
+                                  </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleEdit(division)}>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => handleToggleActive(division)}
+                                >
+                                  {division.isActive ? (
+                                    <>
+                                      <Archive className="mr-2 h-4 w-4" />
+                                      Arsipkan
+                                    </>
+                                  ) : (
+                                    <>
+                                      <RotateCcw className="mr-2 h-4 w-4" />
+                                      Aktifkan Kembali
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => handleDelete(division)}
+                                  className="text-destructive focus:text-destructive"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Hapus
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="grid gap-3 lg:hidden">
+                {divisions.map((division, index) => {
+                  const rowNumber = (meta.page - 1) * meta.pageSize + index + 1;
+                  return (
+                    <div
+                      key={division.id}
+                      className="rounded-lg border bg-card p-4 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                              #{rowNumber}
+                            </span>
+                            <p className="text-base font-semibold leading-tight truncate">
+                              {division.name}
+                            </p>
                           </div>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground max-w-[360px]">
-                          {division.description ? (
+                          {division.phoneNumber && (
+                            <p className="text-xs text-muted-foreground">
+                              {division.phoneNumber}
+                            </p>
+                          )}
+                          {division.description && (
                             <p
-                              className="line-clamp-2 break-words"
+                              className="text-sm text-muted-foreground line-clamp-2 break-words"
                               title={division.description}
                             >
                               {division.description}
                             </p>
-                          ) : (
-                            "-"
                           )}
-                        </TableCell>
-                        {/* <TableCell className="text-center">
-                          <Badge variant="secondary">
-                            {division._count?.users || 0}
-                          </Badge>
-                        </TableCell> */}
-                        <TableCell className="text-center">
-                          <Badge variant="outline">
-                            {division._count?.programs || 0}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="flex justify-end gap-2">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem asChild>
-                                <Link
-                                  href={`/dashboard/divisions/${division.id}`}
-                                  className="flex items-center"
-                                >
-                                  <Eye className="mr-2 h-4 w-4" />
-                                  Detail
-                                </Link>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleEdit(division)}
-                              >
-                                <Pencil className="mr-2 h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleDelete(division)}
-                                className="text-destructive focus:text-destructive"
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Hapus
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                </div>
-              </div>
-
-              <div className="grid gap-3 lg:hidden">
-                {divisions?.map((division) => (
-                  <div
-                    key={division.id}
-                    className="rounded-lg border bg-card p-4 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <p className="text-base font-semibold leading-tight">
-                          {division.name}
-                        </p>
-                        {division.phoneNumber && (
-                          <p className="text-xs text-muted-foreground">
-                            {division.phoneNumber}
-                          </p>
-                        )}
-                        {division.description && (
-                          <p
-                            className="text-sm text-muted-foreground line-clamp-2 break-words"
-                            title={division.description}
-                          >
-                            {division.description}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap gap-2 text-sm">
-                          <Badge variant="secondary">
-                            {division._count?.users || 0} anggota
-                          </Badge>
-                          <Badge variant="outline">
-                            {division._count?.programs || 0} program
-                          </Badge>
+                          <div className="flex flex-wrap gap-2 text-sm pt-1">
+                            <Badge
+                              variant={division.isActive ? "default" : "secondary"}
+                            >
+                              {division.isActive ? "Aktif" : "Diarsipkan"}
+                            </Badge>
+                            {!division.defaultHasMembers && (
+                              <Badge variant="outline">Tanpa anggota</Badge>
+                            )}
+                            <Badge variant="outline">
+                              {division._count?.programs ?? 0} program
+                            </Badge>
+                          </div>
                         </div>
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={() => handleEdit(division)}
-                          >
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => handleDelete(division)}
-                            className="text-destructive focus:text-destructive"
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Hapus
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
 
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        className="flex-1"
-                      >
-                        <Link href={`/dashboard/divisions/${division.id}`}>
-                          Detail
-                        </Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => handleEdit(division)}
-                      >
-                        Edit
-                      </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Menu aksi ${division.name}`}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleEdit(division)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleToggleActive(division)}
+                            >
+                              {division.isActive ? (
+                                <>
+                                  <Archive className="mr-2 h-4 w-4" />
+                                  Arsipkan
+                                </>
+                              ) : (
+                                <>
+                                  <RotateCcw className="mr-2 h-4 w-4" />
+                                  Aktifkan Kembali
+                                </>
+                              )}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleDelete(division)}
+                              className="text-destructive focus:text-destructive"
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Hapus
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button asChild size="sm" variant="outline" className="flex-1">
+                          <Link href={`/dashboard/divisions/${division.id}`}>
+                            Detail
+                          </Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleEdit(division)}
+                        >
+                          Edit
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  Halaman {page}
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
-                    disabled={!hasPrevPage}
-                  >
-                    Sebelumnya
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPage((prev) => prev + 1)}
-                    disabled={!hasNextPage}
-                  >
-                    Berikutnya
-                  </Button>
-                </div>
-              </div>
+
+              <DataPagination
+                meta={meta}
+                onPageChange={setPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
+                itemLabel="departemen"
+                className="mt-4"
+              />
             </>
           )}
         </CardContent>

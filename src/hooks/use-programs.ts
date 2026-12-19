@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { PaginatedResponse } from "@/lib/pagination";
 import type { Program, ProgramInput, FetchProgramsParams } from "@/types/program";
 
 export type { Program, ProgramInput, FetchProgramsParams, RequirementType } from "@/types/program";
@@ -18,6 +19,25 @@ async function fetchPrograms(params?: FetchProgramsParams): Promise<Program[]> {
     searchParams.set("scheduleTypes", params.scheduleTypes.join(","));
 
   const res = await fetch(`/api/programs?${searchParams}`);
+  if (!res.ok) throw new Error("Failed to fetch programs");
+  return res.json();
+}
+
+async function fetchPaginatedPrograms(
+  params?: FetchProgramsParams
+): Promise<PaginatedResponse<Program>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("paginated", "true");
+  searchParams.set("page", String(params?.page ?? 1));
+  searchParams.set("pageSize", String(params?.pageSize ?? 10));
+  if (params?.divisionId) searchParams.set("divisionId", params.divisionId);
+  if (params?.isActive !== undefined)
+    searchParams.set("isActive", String(params.isActive));
+  if (params?.scheduleTypes?.length)
+    searchParams.set("scheduleTypes", params.scheduleTypes.join(","));
+  if (params?.search?.trim()) searchParams.set("search", params.search.trim());
+
+  const res = await fetch(`/api/programs?${searchParams.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch programs");
   return res.json();
 }
@@ -69,6 +89,14 @@ export function usePrograms(params?: FetchProgramsParams) {
   return useQuery({
     queryKey: ["programs", params],
     queryFn: () => fetchPrograms(params),
+  });
+}
+
+export function usePaginatedPrograms(params?: FetchProgramsParams) {
+  return useQuery({
+    queryKey: ["programs", "paginated", params],
+    queryFn: () => fetchPaginatedPrograms(params),
+    placeholderData: (prev) => prev,
   });
 }
 
