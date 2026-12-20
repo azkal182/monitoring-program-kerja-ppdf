@@ -13,25 +13,26 @@ jobs:
       project_version: ${{ steps.get_project_info.outputs.project_version }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Get Project Info
         id: get_project_info
         run: |
           if command -v jq &> /dev/null; then
-            echo "project_name=$(jq -r .name package.json)" >> $GITHUB_OUTPUT
-            echo "project_version=$(jq -r .version package.json)" >> $GITHUB_OUTPUT
+            echo "project_name=$(jq -r .name package.json)" >> "$GITHUB_OUTPUT"
+            echo "project_version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
           else
-            echo "project_name=monitoring" >> $GITHUB_OUTPUT
-            echo "project_version=v1.0.0" >> $GITHUB_OUTPUT
+            echo "project_name=monitoring" >> "$GITHUB_OUTPUT"
+            echo "project_version=v1.0.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set Timestamp
-        run: echo "TIMESTAMP=$(date +'%Y-%m-%d %H:%M:%S %Z')" >> $GITHUB_ENV
+        run: echo "TIMESTAMP=$(date +'%Y-%m-%d %H:%M:%S %Z')" >> "$GITHUB_ENV"
 
       - name: Notify Start
+        if: ${{ secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION != '' && secrets.TELEGRAM_CHAT_ID != '' }}
         run: |
-          curl -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION }}/sendMessage" \
+          curl -fsS -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION }}/sendMessage" \
           -d "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
           -d "text=🚀 CI/CD Started%0A📦 Project: ${{ steps.get_project_info.outputs.project_name }}%0A🔖 Version: ${{ steps.get_project_info.outputs.project_version }}%0A🕒 Time: ${{ env.TIMESTAMP }}%0AGithub Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
@@ -42,102 +43,76 @@ jobs:
       build_status: ${{ job.status }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Verify pnpm-lock.yaml exists
         run: |
-          if [ -f "pnpm-lock.yaml" ]; then
-            echo "pnpm-lock.yaml found"
-          else
+          if [ ! -f "pnpm-lock.yaml" ]; then
             echo "Error: pnpm-lock.yaml not found. Please commit it."
             exit 1
           fi
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '24.x'
-
-      - name: Enable Corepack
-        run: corepack enable pnpm
-
-      - name: Cache pnpm store
-        uses: actions/cache@v3
-        with:
-          path: ~/.pnpm-store
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - name: Cache node_modules
-        uses: actions/cache@v3
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-node-modules-
+          node-version: "24"
+          cache: "pnpm"
 
       - name: Cache Next.js build cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ./.next/cache
           key: ${{ runner.os }}-nextjs-build-${{ hashFiles('**/pnpm-lock.yaml', '**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
           restore-keys: |
             ${{ runner.os }}-nextjs-build-
 
-      - name: Create .env file
+      - name: Write build .env from NEW_APP_ENV secret
+        env:
+          APP_ENV: ${{ secrets.NEW_APP_ENV }}
+          APP_VERSION: ${{ needs.start_notify.outputs.project_version || '1.0.0' }}
         run: |
-          cat > .env <<'EOF'
-          DATABASE_URL=${{ secrets.DATABASE_URL }}
-          AUTH_SECRET=${{ secrets.AUTH_SECRET }}
-          AUTH_URL=${{ secrets.AUTH_URL }}
-          NEXT_PUBLIC_APP_URL=${{ secrets.NEXT_PUBLIC_APP_URL }}
-
-          NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
-          VAPID_PRIVATE_KEY=${{ secrets.VAPID_PRIVATE_KEY }}
-
-          STORAGE_DRIVER=${{ secrets.STORAGE_DRIVER }}
-          LOCAL_STORAGE_DIR=${{ secrets.LOCAL_STORAGE_DIR }}
-
-          SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SUPABASE_STORAGE_BUCKET=${{ secrets.SUPABASE_STORAGE_BUCKET }}
-
-          R2_ACCOUNT_ID=${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID=${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY=${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET=${{ secrets.R2_BUCKET }}
-          R2_PUBLIC_URL=${{ secrets.R2_PUBLIC_URL }}
-
-          INTEGRATION_CLIENTS_JSON='${{ secrets.INTEGRATION_CLIENTS_JSON }}'
-
-          TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}
-
-          SENTRY_DSN=${{ secrets.SENTRY_DSN }}
-          HUSKY=0
-          NEXT_PUBLIC_APP_VERSION=${{ needs.start_notify.outputs.project_version || '1.0.0' }}
-          EOF
+          if [ -z "${APP_ENV:-}" ]; then
+            echo "Error: secret NEW_APP_ENV kosong atau belum disetel di GitHub Secrets."
+            exit 1
+          fi
+          printf '%s\n' "$APP_ENV" | tr -d '\r' > .env
+          grep -q '^HUSKY=' .env || echo 'HUSKY=0' >> .env
+          grep -q '^NEXT_PUBLIC_APP_VERSION=' .env || echo "NEXT_PUBLIC_APP_VERSION=${APP_VERSION}" >> .env
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build Next.js app
+      - name: Build Next.js standalone app
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: pnpm build
 
-      - name: Package artifacts
+      - name: Package standalone artifact
         run: |
-          tar -czf build-files.tar.gz \
-            .next/ \
-            public/ \
-            package.json \
-            pnpm-lock.yaml \
-            next.config.* \
-            tailwind.config.* \
-            tsconfig.json \
-            .env.example || true
+          rm -rf standalone-dist
+          mkdir -p standalone-dist
+          cp -r .next/standalone/. standalone-dist/
+
+          mkdir -p standalone-dist/.next/static
+          cp -r .next/static/. standalone-dist/.next/static/
+
+          mkdir -p standalone-dist/public/uploads
+          cp -r public/. standalone-dist/public/
+          rm -rf standalone-dist/public/uploads/*
+
+          rm -rf standalone-dist/prisma
+          cp -r prisma standalone-dist/prisma
+          cp prisma.config.ts standalone-dist/prisma.config.ts
+
+          # Never bake .env inside tarball; VPS injects shared/.env via symlink
+          rm -f standalone-dist/.env*
+
+          tar -czf build-files.tar.gz -C standalone-dist .
+          ls -lh build-files.tar.gz
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -159,117 +134,140 @@ jobs:
       - name: Add SSH key
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-private-key: ${{ secrets.NEW_SSH_PRIVATE_KEY }}
 
       - name: Add known hosts entry
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan ${{ secrets.VPS_IP }} >> ~/.ssh/known_hosts
+          SSH_PORT="${{ secrets.NEW_VPS_PORT || '22' }}"
+          ssh-keyscan -p "$SSH_PORT" "${{ secrets.NEW_VPS_IP }}" >> ~/.ssh/known_hosts
 
-      - name: Clone or pull on VPS
+      - name: Prepare runtime .env from NEW_APP_ENV secret
+        env:
+          APP_ENV: ${{ secrets.NEW_APP_ENV }}
+          APP_VERSION: ${{ needs.start_notify.outputs.project_version || '1.0.0' }}
         run: |
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} << EOF
-          set -e
-          APP_DIR="/home/${{ secrets.VPS_USER }}/project/monitoring"
-
-          if [ ! -d "\$APP_DIR/.git" ]; then
-            echo "Directory not found or not a git repo, cloning..."
-            rm -rf "\$APP_DIR"
-            GIT_URL="https://${{ secrets.GH_PAT }}@github.com/${{ github.repository }}.git"
-            git clone "\$GIT_URL" "\$APP_DIR"
-            cd "\$APP_DIR"
-            git checkout main
-          else
-            echo "Directory exists, pulling latest code..."
-            cd "\$APP_DIR"
-            git pull origin main
+          if [ -z "${APP_ENV:-}" ]; then
+            echo "Error: secret NEW_APP_ENV kosong atau belum disetel di GitHub Secrets."
+            exit 1
           fi
-          EOF
+          printf '%s\n' "$APP_ENV" | tr -d '\r' > runtime.env
+          grep -q '^NODE_ENV=' runtime.env || echo 'NODE_ENV=production' >> runtime.env
+          grep -q '^AUTH_TRUST_HOST=' runtime.env || echo 'AUTH_TRUST_HOST=true' >> runtime.env
+          grep -q '^NEXT_PUBLIC_APP_VERSION=' runtime.env || echo "NEXT_PUBLIC_APP_VERSION=${APP_VERSION}" >> runtime.env
+          chmod 600 runtime.env
 
-
-      - name: Deploy to VPS
+      - name: Deploy standalone release to VPS
+        env:
+          VPS_USER: ${{ secrets.NEW_VPS_USER }}
+          VPS_IP: ${{ secrets.NEW_VPS_IP }}
+          VPS_PORT: ${{ secrets.NEW_VPS_PORT || '22' }}
+          RELEASE_TAG: ${{ github.sha }}
         run: |
-          rsync -avz build-files.tar.gz ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }}:/home/${{ secrets.VPS_USER }}/project/monitoring/
+          set -euo pipefail
+          TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+          RELEASE_ID="${TIMESTAMP}-${RELEASE_TAG:0:7}"
+          APP_ROOT="/home/${VPS_USER}/project/monitoring"
 
-          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} << 'EOF'
-          set -e
-          APP_DIR="/home/${{ secrets.VPS_USER }}/project/monitoring"
-          cd "$APP_DIR"
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "${VPS_USER}@${VPS_IP}" \
+            "mkdir -p '${APP_ROOT}/releases' '${APP_ROOT}/shared/uploads' '${APP_ROOT}/migrator'"
 
-          # cleanup old build files
-          rm -rf .next/ public/ package.json pnpm-lock.yaml next.config.* tailwind.config.* tsconfig.json .env.example || true
+          rsync -avz -e "ssh -p ${VPS_PORT} -o StrictHostKeyChecking=yes" \
+            build-files.tar.gz "${VPS_USER}@${VPS_IP}:${APP_ROOT}/tmp-${RELEASE_ID}.tar.gz"
 
-          # extract artifact
-          tar -xzf build-files.tar.gz
-          rm -f build-files.tar.gz
+          rsync -avz -e "ssh -p ${VPS_PORT} -o StrictHostKeyChecking=yes" \
+            runtime.env "${VPS_USER}@${VPS_IP}:${APP_ROOT}/shared/.env.tmp"
 
-          # recreate .env (app env, bukan ci/cd)
-          rm -f .env
-          echo "DATABASE_URL=${{ secrets.DATABASE_URL }}" >> .env
-          echo "AUTH_SECRET=${{ secrets.AUTH_SECRET }}" >> .env
-          echo "AUTH_URL=${{ secrets.AUTH_URL }}" >> .env
-          echo "NEXT_PUBLIC_APP_URL=${{ secrets.NEXT_PUBLIC_APP_URL }}" >> .env
+          rm -f runtime.env build-files.tar.gz
 
-          echo "NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}" >> .env
-          echo "VAPID_PRIVATE_KEY=${{ secrets.VAPID_PRIVATE_KEY }}" >> .env
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "${VPS_USER}@${VPS_IP}" \
+            "APP_ROOT='${APP_ROOT}' RELEASE_ID='${RELEASE_ID}' bash -s" <<'__REMOTE_DEPLOY__'
+          set -euo pipefail
 
-          echo "STORAGE_DRIVER=${{ secrets.STORAGE_DRIVER }}" >> .env
-          echo "LOCAL_STORAGE_DIR=${{ secrets.LOCAL_STORAGE_DIR }}" >> .env
+          RELEASE_DIR="${APP_ROOT}/releases/${RELEASE_ID}"
+          SHARED_DIR="${APP_ROOT}/shared"
+          MIGRATOR_DIR="${APP_ROOT}/migrator"
+          TARBALL="${APP_ROOT}/tmp-${RELEASE_ID}.tar.gz"
 
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
-          echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> .env
-          echo "SUPABASE_STORAGE_BUCKET=${{ secrets.SUPABASE_STORAGE_BUCKET }}" >> .env
-
-          echo "R2_ACCOUNT_ID=${{ secrets.R2_ACCOUNT_ID }}" >> .env
-          echo "R2_ACCESS_KEY_ID=${{ secrets.R2_ACCESS_KEY_ID }}" >> .env
-          echo "R2_SECRET_ACCESS_KEY=${{ secrets.R2_SECRET_ACCESS_KEY }}" >> .env
-          echo "R2_BUCKET=${{ secrets.R2_BUCKET }}" >> .env
-          echo "R2_PUBLIC_URL=${{ secrets.R2_PUBLIC_URL }}" >> .env
-          cat >> .env <<'ENVEOF'
-          INTEGRATION_CLIENTS_JSON='${{ secrets.INTEGRATION_CLIENTS_JSON }}'
-          ENVEOF
-
-          echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}" >> .env
-          echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}" >> .env
-
-          echo "SENTRY_DSN=${{ secrets.SENTRY_DSN }}" >> .env
-
-          echo "HUSKY=0" >> .env
-          # echo "NODE_ENV=production" >> .env
-          # echo "NEXT_PUBLIC_IS_PRODUCTION=production" >> .env
-          echo "NEXT_PUBLIC_APP_VERSION=${{ needs.start_notify.outputs.project_version || '1.0.0' }}" >> .env
-
-          # setup nvm
+          # Load nvm if installed so node / npm / pm2 are available in non-interactive SSH
           export NVM_DIR="$HOME/.nvm"
           [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-
-          nvm use 24
-          node -v
-          corepack enable pnpm
-          pnpm -v
-
-
-          # install prod deps
-          pnpm install --frozen-lockfile
-
-          # restart pm2
-          echo "🔄 Restarting PM2 process..."
-          if pm2 describe monitoring > /dev/null 2>&1; then
-            pm2 stop monitoring || true
-            pm2 delete monitoring || true
+          if command -v nvm >/dev/null 2>&1; then
+            nvm use 24 >/dev/null 2>&1 || true
           fi
 
-          echo "Starting application on port 4466..."
-          pm2 start npm --name "monitoring" -- start -- -p 4466
+          node -v
+          pm2 -v
 
-          sleep 5
-          pm2 describe monitoring > /dev/null
+          # Finalize runtime .env permissions
+          mv "${SHARED_DIR}/.env.tmp" "${SHARED_DIR}/.env"
+          chmod 600 "${SHARED_DIR}/.env"
+
+          # Extract standalone artifact into fresh release folder
+          mkdir -p "$RELEASE_DIR"
+          tar -xzf "$TARBALL" -C "$RELEASE_DIR"
+          rm -f "$TARBALL"
+
+          # Symlink persistent .env and local uploads directory
+          ln -sfn "${SHARED_DIR}/.env" "${RELEASE_DIR}/.env"
+          rm -rf "${RELEASE_DIR}/public/uploads"
+          ln -sfn "${SHARED_DIR}/uploads" "${RELEASE_DIR}/public/uploads"
+
+          # Run Prisma migrations directly on the VPS against the isolated database
+          PRISMA_VERSION=$(node -e "const pkg=require('${RELEASE_DIR}/package.json'); const v=(pkg.devDependencies?.prisma||pkg.dependencies?.['@prisma/client']||'7.2.0').replace(/^[\^~]/,''); console.log(v);")
+          CURRENT_MIGRATOR_VER=""
+          [ -f "${MIGRATOR_DIR}/.prisma-version" ] && CURRENT_MIGRATOR_VER=$(cat "${MIGRATOR_DIR}/.prisma-version")
+
+          if [ ! -x "${MIGRATOR_DIR}/node_modules/.bin/prisma" ] || [ "$CURRENT_MIGRATOR_VER" != "$PRISMA_VERSION" ]; then
+            echo "Installing Prisma CLI v${PRISMA_VERSION} for VPS migrations..."
+            npm --prefix "$MIGRATOR_DIR" install --no-save --no-audit --no-fund "prisma@${PRISMA_VERSION}" dotenv
+            echo "$PRISMA_VERSION" > "${MIGRATOR_DIR}/.prisma-version"
+          fi
+
+          ln -sfn "${SHARED_DIR}/.env" "${MIGRATOR_DIR}/.env"
+          rm -rf "${MIGRATOR_DIR}/prisma"
+          ln -sfn "${RELEASE_DIR}/prisma" "${MIGRATOR_DIR}/prisma"
+          cp "${RELEASE_DIR}/prisma.config.ts" "${MIGRATOR_DIR}/prisma.config.ts"
+
+          echo "Running prisma migrate deploy..."
+          (cd "$MIGRATOR_DIR" && ./node_modules/.bin/prisma migrate deploy)
+
+          # Atomically update 'current' symlink and restart PM2 standalone process
+          ln -sfn "$RELEASE_DIR" "${APP_ROOT}/current"
+
+          echo "Restarting PM2 standalone process..."
+          pm2 delete monitoring >/dev/null 2>&1 || true
+          PORT=4466 HOSTNAME=127.0.0.1 pm2 start "${APP_ROOT}/current/server.js" \
+            --name "monitoring" \
+            --cwd "${APP_ROOT}/current" \
+            --update-env
+          pm2 save
+
+          # Health check
+          sleep 3
+          if ! curl -fsS -o /dev/null http://127.0.0.1:4466/login; then
+            echo "Health check failed on port 4466!"
+            pm2 logs monitoring --lines 30 --nostream || true
+            exit 1
+          fi
+          pm2 describe monitoring >/dev/null
+
+          # Keep only the 3 newest releases (always protect current target)
+          CURRENT_NAME=$(basename "$(readlink -f "${APP_ROOT}/current")")
+          cd "${APP_ROOT}/releases"
+          for rel in $(ls -1t | tail -n +4); do
+            if [ "$rel" != "$CURRENT_NAME" ]; then
+              rm -rf "$rel"
+            fi
+          done
+
+          echo "Deployed release: ${RELEASE_ID}"
           pm2 logs monitoring --lines 10 --nostream || true
-          EOF
+          __REMOTE_DEPLOY__
 
   notify:
     needs: [start_notify, build, deploy]
-    if: always()
+    if: always() && secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION != '' && secrets.TELEGRAM_CHAT_ID != ''
     runs-on: ubuntu-latest
     env:
       PROJECT_NAME: ${{ needs.start_notify.outputs.project_name || 'monitoring' }}
@@ -277,7 +275,7 @@ jobs:
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Set Timestamp
-        run: echo "TIMESTAMP=$(date +'%Y-%m-%d %H:%M:%S %Z')" >> $GITHUB_ENV
+        run: echo "TIMESTAMP=$(date +'%Y-%m-%d %H:%M:%S %Z')" >> "$GITHUB_ENV"
 
       - name: Send Telegram Notification
         run: |
@@ -288,18 +286,18 @@ jobs:
             STATUS_TEXT="CI/CD Failed"
           fi
 
-          MESSAGE="<b>$STATUS_ICON $STATUS_TEXT</b>%0A"
+          MESSAGE="<b>${STATUS_ICON} ${STATUS_TEXT}</b>%0A"
           MESSAGE+="📦 Project: ${{ env.PROJECT_NAME }}%0A"
           MESSAGE+="🔖 Version: ${{ env.PROJECT_VERSION }}%0A"
           MESSAGE+="🕒 Time: ${{ env.TIMESTAMP }}%0A"
           MESSAGE+="Github Run: ${{ env.GITHUB_RUN_URL }}%0A"
-          MESSAGE+="🌍 Port: 4455%0A"
+          MESSAGE+="🌍 Port: 4466%0A"
 
-          if [[ "$STATUS_TEXT" == "CI/CD Failed" ]]; then
+          if [[ "${STATUS_TEXT}" == "CI/CD Failed" ]]; then
             MESSAGE+="🚨 Please check logs!"
           fi
 
-          curl -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION }}/sendMessage" \
+          curl -fsS -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN_NOTIFICATION }}/sendMessage" \
           -d "chat_id=${{ secrets.TELEGRAM_CHAT_ID }}" \
           -d "parse_mode=HTML" \
-          -d "text=$MESSAGE"
+          -d "text=${MESSAGE}"
