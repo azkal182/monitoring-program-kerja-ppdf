@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import {
@@ -28,6 +29,7 @@ import {
   useUpdateManagementPeriod,
   type CandidateWithConflict,
 } from "@/hooks/use-management";
+import { useLegacyOfficers } from "@/hooks/use-legacy-officers";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { formatInJakarta } from "@/lib/timezone";
 import { PageContent } from "@/components/dashboard/page-content";
@@ -82,6 +84,9 @@ export default function RapatKonsolidasiPage() {
   const { confirm } = useConfirmation();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates({
+    enabled: isAdmin,
+  });
+  const { data: legacyData } = useLegacyOfficers({
     enabled: isAdmin,
   });
   const decisionMutation = useConsolidationDecision();
@@ -453,7 +458,7 @@ export default function RapatKonsolidasiPage() {
         </Alert>
       )}
       {/* Summary Bar */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Kabinet Dibahas</CardDescription>
@@ -487,6 +492,39 @@ export default function RapatKonsolidasiPage() {
             </CardTitle>
           </CardHeader>
         </Card>
+        <Link
+          href="/dashboard/kepengurusan/pengurus-lama"
+          className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Card
+            className={cn(
+              "h-full transition-colors hover:bg-muted/30",
+              (legacyData?.summary.unassignedCount ?? 0) > 0 &&
+                "border-rose-200 dark:border-rose-900/60"
+            )}
+          >
+            <CardHeader className="pb-2">
+              <CardDescription>Pengurus Lama Belum Masuk</CardDescription>
+              <CardTitle
+                className={cn(
+                  "text-2xl tabular-nums",
+                  (legacyData?.summary.unassignedCount ?? 0) > 0
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                )}
+              >
+                {legacyData ? legacyData.summary.unassignedCount : "-"}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">
+                {legacyData
+                  ? legacyData.summary.totalTracked > 0
+                    ? `dari ${legacyData.summary.totalTracked} dipantau • Lihat daftar →`
+                    : "Belum ada data • Import →"
+                  : "Memuat..."}
+              </p>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
 
       {memberCabinets.length === 0 ? (

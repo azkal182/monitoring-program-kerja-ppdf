@@ -334,6 +334,7 @@ export function useSetPeriodLeader() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -408,6 +409,7 @@ export function useMidtermJoin() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -437,6 +439,7 @@ export function useMidtermExit() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -485,6 +488,7 @@ export function useUpdatePeriodCabinet() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -544,6 +548,7 @@ export function useDeleteCandidate() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -571,6 +576,7 @@ export function useConsolidationDecision() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
@@ -602,6 +608,7 @@ export function useBulkApproveCabinet() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
