@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import {
+  ArrowLeft,
   FileSpreadsheet,
   Upload,
   Download,
@@ -17,6 +19,8 @@ import {
   AlertCircle,
   Loader2,
   Info,
+  Monitor,
+  Minimize2,
 } from "lucide-react";
 
 import {
@@ -31,6 +35,7 @@ import {
   type LegacyOfficerItem,
 } from "@/hooks/use-legacy-officers";
 import { useSubmitCandidate } from "@/hooks/use-management";
+import { useProjectorMode } from "@/hooks/use-projector-mode";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { PageContent } from "@/components/dashboard/page-content";
 import {
@@ -170,6 +175,7 @@ export default function PengurusLamaPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
   const { confirm } = useConfirmation();
+  const { projectorMode, toggleProjectorMode } = useProjectorMode();
 
   const [matchFilter, setMatchFilter] = useState<LegacyMatchStatus | "ALL">(
     "UNASSIGNED"
@@ -457,6 +463,36 @@ export default function PengurusLamaPage() {
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="whitespace-nowrap"
+          >
+            <Link href="/dashboard/kepengurusan/konsolidasi">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Rapat Konsolidasi
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={projectorMode ? "default" : "outline"}
+            onClick={toggleProjectorMode}
+            className="whitespace-nowrap"
+          >
+            {projectorMode ? (
+              <>
+                <Minimize2 className="mr-2 h-4 w-4" />
+                Keluar Proyektor
+              </>
+            ) : (
+              <>
+                <Monitor className="mr-2 h-4 w-4" />
+                Mode Proyektor
+              </>
+            )}
+          </Button>
           {isExcelFallback && (
             <Button
               size="sm"

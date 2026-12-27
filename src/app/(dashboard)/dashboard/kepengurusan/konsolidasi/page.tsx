@@ -419,13 +419,7 @@ export default function RapatKonsolidasiPage() {
   }
 
   return (
-    <div
-      className={cn(
-        "space-y-4",
-        projectorMode &&
-          "fixed inset-0 z-40 space-y-3 overflow-y-auto bg-background p-4 lg:p-6"
-      )}
-    >
+    <div className={cn("space-y-4", projectorMode && "space-y-3")}>
       {/* Compact Projector-Ready Top Header */}
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-0.5">
