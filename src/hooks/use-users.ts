@@ -108,6 +108,25 @@ async function deleteUser(id: string): Promise<void> {
   }
 }
 
+export interface DivisionAccountCoverage {
+  totalActiveDivisions: number;
+  divisionsWithoutCoordinator: { id: string; name: string }[];
+  divisionsWithoutAnyAccount: { id: string; name: string }[];
+}
+
+async function fetchDivisionAccountCoverage(): Promise<DivisionAccountCoverage> {
+  const res = await fetch("/api/users/coverage");
+  if (!res.ok) throw new Error("Failed to fetch division account coverage");
+  return res.json();
+}
+
+export function useDivisionAccountCoverage() {
+  return useQuery({
+    queryKey: ["users", "coverage"],
+    queryFn: fetchDivisionAccountCoverage,
+  });
+}
+
 export function useUsers(params?: FetchUsersParams) {
   return useQuery({
     queryKey: ["users", params],

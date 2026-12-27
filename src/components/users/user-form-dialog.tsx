@@ -40,9 +40,17 @@ interface UserFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   user?: User | null;
+  defaultRole?: Role;
+  defaultDivisionId?: string | null;
 }
 
-export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps) {
+export function UserFormDialog({
+  open,
+  onOpenChange,
+  user,
+  defaultRole,
+  defaultDivisionId,
+}: UserFormDialogProps) {
   const isEditing = !!user;
   const createMutation = useCreateUser();
   const updateMutation = useUpdateUser();
@@ -80,11 +88,11 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
         name: "",
         username: "",
         password: "",
-        role: Role.ANGGOTA,
-        divisionId: null,
+        role: defaultRole ?? Role.ANGGOTA,
+        divisionId: defaultDivisionId ?? null,
       });
     }
-  }, [user, form]);
+  }, [user, defaultRole, defaultDivisionId, open, form]);
 
   async function onSubmit(data: UserInput) {
     setIsLoading(true);

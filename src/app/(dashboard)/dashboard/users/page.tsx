@@ -9,6 +9,9 @@ import {
   Users,
   Search,
   X,
+  Download,
+  ChevronDown,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +20,7 @@ import { useDivisions } from "@/hooks/use-divisions";
 import {
   usePaginatedUsers,
   useDeleteUser,
+  useDivisionAccountCoverage,
   type User,
 } from "@/hooks/use-users";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -41,6 +45,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -57,6 +63,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { UserFormDialog } from "@/components/users/user-form-dialog";
 import { PageContent } from "@/components/dashboard/page-content";
 import {
@@ -84,6 +91,7 @@ export default function UsersPage() {
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
 
   const { data: divisions } = useDivisions();
+  const { data: coverage } = useDivisionAccountCoverage();
   const {
     data: response,
     isLoading,
@@ -111,15 +119,39 @@ export default function UsersPage() {
   const { confirm } = useConfirmation();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [defaultRole, setDefaultRole] = useState<Role | undefined>(undefined);
+  const [defaultDivisionId, setDefaultDivisionId] = useState<
+    string | null | undefined
+  >(undefined);
 
   function handleEdit(user: User) {
     setSelectedUser(user);
+    setDefaultRole(undefined);
+    setDefaultDivisionId(undefined);
     setDialogOpen(true);
   }
 
   function handleCreate() {
     setSelectedUser(null);
+    setDefaultRole(undefined);
+    setDefaultDivisionId(undefined);
     setDialogOpen(true);
+  }
+
+  function handleQuickCreateForDivision(divisionId: string, role: Role) {
+    setSelectedUser(null);
+    setDefaultRole(role);
+    setDefaultDivisionId(divisionId);
+    setDialogOpen(true);
+  }
+
+  function handleExportUsers(role: "all" | Role) {
+    const sp = new URLSearchParams();
+    if (role !== "all") {
+      sp.set("role", role);
+    }
+    const q = sp.toString();
+    window.location.href = `/api/users/export${q ? `?${q}` : ""}`;
   }
 
   async function handleDelete(user: User) {
@@ -152,12 +184,106 @@ export default function UsersPage() {
       title="Pengguna"
       description="Kelola akun pengguna dan hak akses sistem"
       actions={
-        <Button onClick={handleCreate} className="w-full sm:w-auto">
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Pengguna
-        </Button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="w-full sm:w-auto">
+                <Download className="mr-2 h-4 w-4" />
+                Export PDF
+                <ChevronDown className="ml-2 h-4 w-4 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuLabel>Filter Export Role</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => handleExportUsers("all")}>
+                Semua Role
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportUsers("ADMIN")}>
+                Hanya Admin
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => handleExportUsers("KOORDINATOR")}
+              >
+                Hanya Koordinator
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExportUsers("ANGGOTA")}>
+                Hanya Anggota
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button onClick={handleCreate} className="w-full sm:w-auto">
+            <Plus className="mr-2 h-4 w-4" />
+            Tambah Pengguna
+          </Button>
+        </div>
       }
     >
+      {coverage &&
+        (coverage.divisionsWithoutAnyAccount.length > 0 ||
+          coverage.divisionsWithoutCoordinator.length > 0) && (
+          <Alert className="border-amber-300 bg-amber-50/70 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <AlertTitle>
+              Ada Departemen Aktif yang Belum Lengkap Akunnya
+            </AlertTitle>
+            <AlertDescription className="mt-2 space-y-2.5 text-xs">
+              {coverage.divisionsWithoutAnyAccount.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="font-medium">
+                    Belum memiliki akun sama sekali (
+                    {coverage.divisionsWithoutAnyAccount.length} departemen):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {coverage.divisionsWithoutAnyAccount.map((div) => (
+                      <Button
+                        key={div.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 bg-background text-xs text-foreground"
+                        onClick={() =>
+                          handleQuickCreateForDivision(div.id, "KOORDINATOR")
+                        }
+                      >
+                        <Plus className="mr-1 h-3 w-3" />
+                        {div.name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {coverage.divisionsWithoutCoordinator.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="font-medium">
+                    Belum memiliki akun Koordinator (
+                    {coverage.divisionsWithoutCoordinator.length} departemen):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {coverage.divisionsWithoutCoordinator.map((div) => (
+                      <Button
+                        key={div.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 bg-background text-xs text-foreground"
+                        onClick={() =>
+                          handleQuickCreateForDivision(div.id, "KOORDINATOR")
+                        }
+                      >
+                        <Plus className="mr-1 h-3 w-3" />
+                        Koordinator {div.name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
       <Card>
         <CardHeader className="gap-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -433,6 +559,8 @@ export default function UsersPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         user={selectedUser}
+        defaultRole={defaultRole}
+        defaultDivisionId={defaultDivisionId}
       />
     </PageContent>
   );
