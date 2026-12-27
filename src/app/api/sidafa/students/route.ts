@@ -21,24 +21,35 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get("search") ?? undefined;
-    const pageParam = Number(searchParams.get("page") ?? "1");
-    const limitParam = Number(searchParams.get("limit") ?? "15");
+    const rawSearch = (
+      searchParams.get("search") ??
+      searchParams.get("q") ??
+      ""
+    ).trim();
+    const limitParam = Number(searchParams.get("limit") ?? "20");
     const periodIdParam = searchParams.get("periodId");
     const cabinetIdParam = searchParams.get("cabinetId");
 
-    const page =
-      Number.isFinite(pageParam) && pageParam >= 1
-        ? Math.min(50, Math.floor(pageParam))
-        : 1;
     const limit =
       Number.isFinite(limitParam) && limitParam >= 1
         ? Math.min(50, Math.floor(limitParam))
-        : 15;
+        : 20;
+
+    if (rawSearch.length === 1) {
+      return NextResponse.json({
+        success: true,
+        message: "Ketik minimal 2 karakter untuk mencari santri",
+        data: [],
+        meta: {
+          count: 0,
+          limit,
+          query: rawSearch,
+        },
+      });
+    }
 
     const result = await searchActiveNonBoyongStudents({
-      search,
-      page,
+      search: rawSearch || undefined,
       limit,
       signal: request.signal,
     });

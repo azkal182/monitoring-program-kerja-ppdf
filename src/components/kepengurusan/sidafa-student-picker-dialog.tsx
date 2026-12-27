@@ -7,8 +7,6 @@ import {
   UserCheck,
   AlertTriangle,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Info,
 } from "lucide-react";
 
@@ -78,28 +76,31 @@ function SidafaStudentPickerBody({
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [page, setPage] = useState(1);
   const [selectedStudent, setSelectedStudent] =
     useState<EnrichedSidafaStudent | null>(null);
   const [proposalNote, setProposalNote] = useState("");
   const [replaceReason, setReplaceReason] = useState("");
 
+  const trimmedInput = searchInput.trim();
+  const isTooShort = trimmedInput.length === 1;
+
   useEffect(() => {
+    if (trimmedInput.length === 1) {
+      return;
+    }
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput);
-      setPage(1);
-    }, 350);
+      setDebouncedSearch(trimmedInput);
+    }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [trimmedInput]);
 
   const { data, isLoading, isFetching, isError, error, refetch } =
     useSidafaStudents({
       search: debouncedSearch,
-      page,
-      limit: 15,
+      limit: 20,
       periodId,
       cabinetId,
-      enabled: true,
+      enabled: !isTooShort,
     });
 
   function isStudentBlocked(student: EnrichedSidafaStudent): {
@@ -141,7 +142,7 @@ function SidafaStudentPickerBody({
     });
   }
 
-  const pagination = data?.pagination;
+  const meta = data?.meta;
 
   return (
     <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-hidden p-4 sm:max-w-2xl sm:gap-4 sm:p-6">
@@ -155,7 +156,7 @@ function SidafaStudentPickerBody({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Cari nama, NIS, atau ID Santri..."
+              placeholder="Cari nama, NIS, atau ID Santri (min. 2 karakter)..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="pl-9"
@@ -166,16 +167,26 @@ function SidafaStudentPickerBody({
             variant="secondary"
             className="h-9 shrink-0 justify-center px-3 text-xs font-medium"
           >
-            Filter: Aktif & Belum Boyong
+            Santri Aktif
           </Badge>
         </div>
 
         <div className="min-h-[160px] max-h-[42dvh] flex-1 overflow-y-auto rounded-md border">
-        {isLoading ? (
-          <div className="flex h-60 items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Memuat direktori santri SIDAFA...
-          </div>
+          {isTooShort ? (
+            <div className="flex h-48 flex-col items-center justify-center gap-1.5 p-6 text-center text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">
+                Ketik minimal 2 karakter untuk mencari
+              </p>
+              <p className="text-xs">
+                Atau kosongkan kolom pencarian untuk melihat daftar awal santri
+                aktif.
+              </p>
+            </div>
+          ) : isLoading ? (
+            <div className="flex h-60 items-center justify-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Memuat data santri...
+            </div>
         ) : isError ? (
           <div className="flex h-60 flex-col items-center justify-center gap-3 p-6 text-center">
             <AlertTriangle className="h-8 w-8 text-destructive" />
@@ -241,7 +252,11 @@ function SidafaStudentPickerBody({
                       )}
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                      ID: {student.idSantri} • {student.alamat || "-"}
+                      ID: {student.idSantri}
+                      {student.asramaNama || student.kamarNama
+                        ? ` • ${[student.asramaNama, student.kamarNama].filter(Boolean).join(" / ")}`
+                        : ""}
+                      {student.alamat ? ` • ${student.alamat}` : ""}
                     </p>
 
                     {blocked && reason && (
@@ -297,33 +312,14 @@ function SidafaStudentPickerBody({
         )}
       </div>
 
-      {pagination && (
+      {meta && !isTooShort && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
-            Halaman {pagination.current_page} • Menampilkan{" "}
-            {data?.data.length ?? 0} santri aktif (non-boyong)
+            Menampilkan {data?.data.length ?? 0} santri aktif
+            {debouncedSearch ? ` untuk "${debouncedSearch}"` : ""}
             {isFetching && !isLoading ? " • Memperbarui..." : ""}
           </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!pagination.prev_page}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!pagination.next_page}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
+          <span>Ketik nama/NIS untuk hasil lebih spesifik</span>
         </div>
       )}
 

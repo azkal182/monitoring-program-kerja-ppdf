@@ -5,35 +5,49 @@ export interface SidafaStudent {
   alamat: string;
   status: "aktif" | "nonaktif";
   boyong: boolean;
+  asramaNama?: string | null;
+  kamarNama?: string | null;
+  programNama?: string | null;
+  subProgramNama?: string | null;
+  label?: string | null;
 }
 
-export interface SidafaPagination {
-  total_records: number;
-  current_page: number;
-  total_pages: number;
-  next_page: number | null;
-  prev_page: number | null;
+export interface MahadayaStudentRaw {
+  id_anggota: string;
+  nis: string;
+  nama_lengkap: string;
+  jenis_kelamin?: string;
+  kode_group?: string;
+  asrama_id?: number | null;
+  asrama_nama?: string | null;
+  kamar_id?: number | null;
+  kamar_nama?: string | null;
+  program_id?: string | null;
+  program_nama?: string | null;
+  sub_program_id?: string | null;
+  sub_program_nama?: string | null;
+  kabupaten?: string | null;
+  provinsi?: string | null;
+  label?: string | null;
 }
 
-export interface SidafaFilteredPagination {
-  current_page: number;
-  next_page: number | null;
-  prev_page: number | null;
-  total_active_records_raw: number;
-  scanned_complete: boolean;
-}
-
-export interface SidafaStudentListResponse {
+export interface MahadayaAutocompleteResponse {
   success: boolean;
-  message: string;
-  data: SidafaStudent[];
-  pagination: SidafaPagination;
+  message?: string;
+  data: MahadayaStudentRaw[];
+  meta?: {
+    count: number;
+    limit: number;
+    query: string;
+    allowed_kode_groups?: string[];
+  };
+  request_id?: string;
 }
 
-export interface SidafaStudentDetailResponse {
-  success: boolean;
-  message: string;
-  data: SidafaStudent;
+export interface SidafaAutocompleteMeta {
+  count: number;
+  limit: number;
+  query: string;
 }
 
 export class SidafaApiError extends Error {
@@ -49,7 +63,7 @@ export class SidafaApiError extends Error {
 function getSidafaConfig() {
   const baseUrl = (
     process.env.SIDAFA_API_BASE_URL ||
-    "https://sidafa-go-api.amtsilatipusat.com/api/v1"
+    "https://mahadaya.amtsilatipusat.com/api/v1"
   ).replace(/\/$/, "");
   const apiKey = process.env.SIDAFA_API_KEY?.trim();
 
@@ -63,32 +77,64 @@ function getSidafaConfig() {
   return { baseUrl, apiKey };
 }
 
-const SIDAFA_CACHE_TTL_MS = 30_000;
-const SIDAFA_CACHE_MAX_ENTRIES = 200;
-const externalStudentsCache = new Map<
+function mapRawStudent(raw: MahadayaStudentRaw): SidafaStudent {
+  const locationParts = [raw.kabupaten?.trim(), raw.provinsi?.trim()].filter(
+    Boolean
+  );
+  const dormParts = [raw.asrama_nama?.trim(), raw.kamar_nama?.trim()].filter(
+    Boolean
+  );
+  const alamat =
+    locationParts.length > 0
+      ? locationParts.join(", ")
+      : dormParts.join(" / ");
+
+  return {
+    idSantri: (raw.id_anggota ?? "").trim(),
+    nis: (raw.nis ?? "").trim(),
+    nama: (raw.nama_lengkap ?? "").trim(),
+    alamat,
+    status: "aktif",
+    boyong: false,
+    asramaNama: raw.asrama_nama?.trim() || null,
+    kamarNama: raw.kamar_nama?.trim() || null,
+    programNama: raw.program_nama?.trim() || null,
+    subProgramNama: raw.sub_program_nama?.trim() || null,
+    label: raw.label?.trim() || null,
+  };
+}
+
+const AUTOCOMPLETE_CACHE_TTL_MS = 30_000;
+const AUTOCOMPLETE_CACHE_MAX_ENTRIES = 200;
+const autocompleteCache = new Map<
   string,
-  { expiresAt: number; value: SidafaStudentListResponse }
+  { expiresAt: number; value: MahadayaAutocompleteResponse }
 >();
 
-function getCachedStudents(key: string): SidafaStudentListResponse | null {
-  const entry = externalStudentsCache.get(key);
+function getCachedAutocomplete(
+  key: string
+): MahadayaAutocompleteResponse | null {
+  const entry = autocompleteCache.get(key);
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
-    externalStudentsCache.delete(key);
+    autocompleteCache.delete(key);
     return null;
   }
   return entry.value;
 }
 
-function setCachedStudents(key: string, value: SidafaStudentListResponse) {
-  if (externalStudentsCache.size >= SIDAFA_CACHE_MAX_ENTRIES) {
-    const oldestKey = externalStudentsCache.keys().next().value;
+function setCachedAutocomplete(
+  key: string,
+  value: MahadayaAutocompleteResponse
+) {
+  if (autocompleteCache.size >= AUTOCOMPLETE_CACHE_MAX_ENTRIES) {
+    const oldestKey = autocompleteCache.keys().next().value;
     if (oldestKey !== undefined) {
-      externalStudentsCache.delete(oldestKey);
+      autocompleteCache.delete(oldestKey);
     }
   }
-  externalStudentsCache.set(key, {
-    expiresAt: Date.now() + SIDAFA_CACHE_TTL_MS,
+  autocompleteCache.set(key, {
+    expiresAt: Date.now() + AUTOCOMPLETE_CACHE_TTL_MS,
     value,
   });
 }
@@ -127,7 +173,7 @@ async function sidafaFetch<T>(
     if (!response.ok) {
       const errorMessage =
         (body && typeof body.message === "string" && body.message) ||
-        `Gagal mengambil data dari API SIDAFA (${response.status})`;
+        `Gagal mengambil data santri (${response.status})`;
       throw new SidafaApiError(errorMessage, response.status);
     }
 
@@ -141,12 +187,12 @@ async function sidafaFetch<T>(
     }
     if (error instanceof Error && error.name === "AbortError") {
       throw new SidafaApiError(
-        "Koneksi ke API SIDAFA timeout. Silakan coba lagi.",
+        "Koneksi ke API santri timeout. Silakan coba lagi.",
         504
       );
     }
     throw new SidafaApiError(
-      "Tidak dapat terhubung ke layanan API SIDAFA",
+      "Tidak dapat terhubung ke layanan API santri",
       503
     );
   } finally {
@@ -157,129 +203,78 @@ async function sidafaFetch<T>(
   }
 }
 
-export async function searchExternalStudents(params: {
-  search?: string;
-  status?: "aktif" | "nonaktif";
-  page?: number;
+async function fetchAutocompleteRaw(params: {
+  q?: string;
   limit?: number;
   signal?: AbortSignal;
-}): Promise<SidafaStudentListResponse> {
+  useCache?: boolean;
+}): Promise<MahadayaAutocompleteResponse> {
+  const normalizedQ = params.q?.trim() ?? "";
+  const limit = Math.min(50, Math.max(1, Math.floor(params.limit ?? 20)));
+
   const query = new URLSearchParams();
-  const normalizedSearch = params.search?.trim() ?? "";
-  if (normalizedSearch) {
-    query.set("search", normalizedSearch);
+  if (normalizedQ) {
+    query.set("q", normalizedQ);
   }
-  if (params.status) {
-    query.set("status", params.status);
-  }
-  const page = Math.max(1, Math.floor(params.page ?? 1));
-  const limit = Math.min(100, Math.max(1, Math.floor(params.limit ?? 20)));
-  query.set("page", String(page));
   query.set("limit", String(limit));
 
   const queryString = query.toString();
-  const cached = getCachedStudents(queryString);
-  if (cached) {
-    return cached;
+  if (params.useCache !== false) {
+    const cached = getCachedAutocomplete(queryString);
+    if (cached) {
+      return cached;
+    }
   }
 
-  const res = await sidafaFetch<SidafaStudentListResponse>(
-    `/external/students?${queryString}`,
+  const res = await sidafaFetch<MahadayaAutocompleteResponse>(
+    `/rekap-santri/autocomplete?${queryString}`,
     12000,
     params.signal
   );
-  setCachedStudents(queryString, res);
+
+  if (params.useCache !== false) {
+    setCachedAutocomplete(queryString, res);
+  }
+
   return res;
 }
 
 /**
- * Fetch only truly active students (status === "aktif" && boyong === false)
- * by querying SIDAFA with status="aktif" in chunks of 100 and filtering out boyong=true.
+ * Autocomplete active students from Mahadaya API.
+ * All returned students are guaranteed active & non-boyong by upstream.
  */
 export async function searchActiveNonBoyongStudents(params: {
   search?: string;
-  page?: number;
   limit?: number;
   signal?: AbortSignal;
 }): Promise<{
   success: boolean;
   message: string;
   data: SidafaStudent[];
-  pagination: SidafaFilteredPagination;
+  meta: SidafaAutocompleteMeta;
 }> {
-  const page = Math.min(50, Math.max(1, Math.floor(params.page ?? 1)));
-  const limit = Math.min(50, Math.max(1, Math.floor(params.limit ?? 15)));
-  const startIndex = (page - 1) * limit;
-  const targetNeeded = startIndex + limit + 1; // +1 to detect hasNext
-  const maxUpstreamPages = 20;
+  const normalizedQ = params.search?.trim() ?? "";
+  const limit = Math.min(50, Math.max(1, Math.floor(params.limit ?? 20)));
 
-  const firstBatch = await searchExternalStudents({
-    search: params.search,
-    status: "aktif",
-    page: 1,
-    limit: 100,
+  const res = await fetchAutocompleteRaw({
+    q: normalizedQ,
+    limit,
     signal: params.signal,
+    useCache: true,
   });
 
-  const filtered: SidafaStudent[] = firstBatch.data.filter(
-    (s) => s.status === "aktif" && !s.boyong
-  );
-
-  const totalPages = firstBatch.pagination.total_pages || 1;
-  let nextUpstreamPage = 2;
-  const pageLimitCap = Math.min(totalPages, maxUpstreamPages);
-
-  while (filtered.length < targetNeeded && nextUpstreamPage <= pageLimitCap) {
-    if (params.signal?.aborted) {
-      throw new SidafaApiError("Permintaan dibatalkan", 499);
-    }
-
-    const batchPages: number[] = [];
-    for (
-      let i = 0;
-      i < 4 && nextUpstreamPage <= pageLimitCap;
-      i++, nextUpstreamPage++
-    ) {
-      batchPages.push(nextUpstreamPage);
-    }
-
-    const batchResponses = await Promise.all(
-      batchPages.map((p) =>
-        searchExternalStudents({
-          search: params.search,
-          status: "aktif",
-          page: p,
-          limit: 100,
-          signal: params.signal,
-        })
-      )
-    );
-
-    for (const res of batchResponses) {
-      for (const student of res.data) {
-        if (student.status === "aktif" && !student.boyong) {
-          filtered.push(student);
-        }
-      }
-    }
-  }
-
-  const pageData = filtered.slice(startIndex, startIndex + limit);
-  const scannedComplete = nextUpstreamPage > totalPages;
-  const hasNext =
-    filtered.length > startIndex + limit ||
-    (!scannedComplete && pageData.length === limit);
+  const mapped = (res.data ?? [])
+    .map(mapRawStudent)
+    .filter((s) => Boolean(s.idSantri));
 
   return {
-    success: firstBatch.success,
-    message: firstBatch.message,
-    data: pageData,
-    pagination: {
-      current_page: page,
-      next_page: hasNext ? page + 1 : null,
-      prev_page: page > 1 ? page - 1 : null,
-      total_active_records_raw: firstBatch.pagination.total_records,
-      scanned_complete: scannedComplete,
+    success: res.success ?? true,
+    message: res.message ?? "OK",
+    data: mapped,
+    meta: {
+      count: res.meta?.count ?? mapped.length,
+      limit: res.meta?.limit ?? limit,
+      query: res.meta?.query ?? normalizedQ,
     },
   };
 }
@@ -292,15 +287,26 @@ export async function getExternalStudentById(
     throw new SidafaApiError("idSantri wajib diisi", 400);
   }
 
-  const res = await sidafaFetch<SidafaStudentDetailResponse>(
-    `/external/students/${encodeURIComponent(trimmed)}`
-  );
+  const target = trimmed.toLowerCase();
+  const res = await fetchAutocompleteRaw({
+    q: trimmed,
+    limit: 20,
+    useCache: false,
+  });
 
-  if (!res?.data) {
-    throw new SidafaApiError("Data santri tidak ditemukan di SIDAFA", 404);
+  const mapped = (res.data ?? []).map(mapRawStudent);
+  const exactMatch =
+    mapped.find((s) => s.idSantri.toLowerCase() === target) ??
+    mapped.find((s) => s.nis.toLowerCase() === target);
+
+  if (!exactMatch) {
+    throw new SidafaApiError(
+      `Data santri (${trimmed}) tidak ditemukan atau sudah tidak aktif`,
+      404
+    );
   }
 
-  return res.data;
+  return exactMatch;
 }
 
 export async function findExternalStudentByNis(
@@ -311,25 +317,19 @@ export async function findExternalStudentByNis(
     throw new SidafaApiError("NIS wajib diisi", 400);
   }
 
-  const normalizedTarget = trimmed.toLowerCase();
-  const query = new URLSearchParams({
-    search: trimmed,
-    page: "1",
-    limit: "50",
+  const target = trimmed.toLowerCase();
+  const res = await fetchAutocompleteRaw({
+    q: trimmed,
+    limit: 20,
+    useCache: false,
   });
 
-  // Query live (uncached) so status aktif/boyong is always fresh during nomination
-  const res = await sidafaFetch<SidafaStudentListResponse>(
-    `/external/students?${query.toString()}`
-  );
-
-  const exactMatch = (res?.data ?? []).find(
-    (s) => s.nis?.trim().toLowerCase() === normalizedTarget
-  );
+  const mapped = (res.data ?? []).map(mapRawStudent);
+  const exactMatch = mapped.find((s) => s.nis.toLowerCase() === target);
 
   if (!exactMatch) {
     throw new SidafaApiError(
-      `Santri dengan NIS ${trimmed} tidak ditemukan di SIDAFA`,
+      `Santri dengan NIS ${trimmed} tidak ditemukan atau sudah tidak aktif`,
       404
     );
   }

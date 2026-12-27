@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { SidafaFilteredPagination, SidafaStudent } from "@/server/sidafa";
+import type { SidafaAutocompleteMeta, SidafaStudent } from "@/server/sidafa";
 
 export interface EnrichedSidafaStudent extends SidafaStudent {
   periodContext: {
@@ -27,12 +27,11 @@ export interface SidafaStudentsQueryResult {
   success: boolean;
   message: string;
   data: EnrichedSidafaStudent[];
-  pagination: SidafaFilteredPagination;
+  meta: SidafaAutocompleteMeta;
 }
 
 export interface UseSidafaStudentsParams {
   search?: string;
-  page?: number;
   limit?: number;
   periodId?: string;
   cabinetId?: string;
@@ -46,8 +45,7 @@ async function fetchSidafaStudents(
   if (params.search?.trim()) {
     searchParams.set("search", params.search.trim());
   }
-  searchParams.set("page", String(params.page ?? 1));
-  searchParams.set("limit", String(params.limit ?? 15));
+  searchParams.set("limit", String(params.limit ?? 20));
   if (params.periodId) {
     searchParams.set("periodId", params.periodId);
   }
@@ -58,7 +56,7 @@ async function fetchSidafaStudents(
   const res = await fetch(`/api/sidafa/students?${searchParams.toString()}`);
   if (!res.ok) {
     const err = await res.json().catch(() => null);
-    throw new Error(err?.error || "Gagal mengambil data santri dari SIDAFA");
+    throw new Error(err?.error || "Gagal mengambil data santri");
   }
   return res.json();
 }
