@@ -649,6 +649,19 @@ export function handleManagementError(error: unknown, fallbackMessage: string) {
       status: error.statusCode,
     };
   }
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  ) {
+    return {
+      body: {
+        error:
+          "Data bentrok dengan data yang sudah ada (kemungkinan terjadi perubahan bersamaan). Silakan muat ulang dan coba lagi.",
+        details: { conflictType: "UNIQUE_CONSTRAINT" },
+      },
+      status: 409,
+    };
+  }
   console.error(fallbackMessage, error);
   return {
     body: { error: fallbackMessage },

@@ -86,7 +86,7 @@ export const consolidationDecisionSchema = z.object({
 });
 
 export const bulkApproveCabinetSchema = z.object({
-  cabinetId: z.string().trim().min(1),
+  cabinetId: z.string().trim().min(1).optional(),
   candidateIds: z.array(z.string().min(1)).optional(),
   decisionReason: z.string().trim().max(500).optional(),
 });

@@ -27,16 +27,20 @@ export async function GET(request: NextRequest) {
     const periodIdParam = searchParams.get("periodId");
     const cabinetIdParam = searchParams.get("cabinetId");
 
-    const page = Number.isFinite(pageParam) && pageParam >= 1 ? pageParam : 1;
+    const page =
+      Number.isFinite(pageParam) && pageParam >= 1
+        ? Math.min(50, Math.floor(pageParam))
+        : 1;
     const limit =
-      Number.isFinite(limitParam) && limitParam >= 1 && limitParam <= 50
-        ? limitParam
+      Number.isFinite(limitParam) && limitParam >= 1
+        ? Math.min(50, Math.floor(limitParam))
         : 15;
 
     const result = await searchActiveNonBoyongStudents({
       search,
       page,
       limit,
+      signal: request.signal,
     });
 
     const studentIds = result.data.map((student) => student.idSantri);
@@ -141,9 +145,12 @@ export async function GET(request: NextRequest) {
         status: c.status,
       }));
 
-      const alreadyProposedInSelectedCabinet = cabinetIdParam
-        ? studentCandidates.some((c) => c.cabinetId === cabinetIdParam)
-        : false;
+      const selectedCabinetProposal = cabinetIdParam
+        ? (studentCandidates.find((c) => c.cabinetId === cabinetIdParam) ??
+          null)
+        : null;
+
+      const alreadyProposedInSelectedCabinet = Boolean(selectedCabinetProposal);
 
       return {
         ...student,
@@ -153,6 +160,8 @@ export async function GET(request: NextRequest) {
               periodName: period.name,
               currentRole,
               alreadyProposedInSelectedCabinet,
+              selectedCabinetProposalStatus:
+                selectedCabinetProposal?.status ?? null,
               proposedInCabinets,
             }
           : null,

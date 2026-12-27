@@ -115,8 +115,18 @@ export function CreatePeriodDialog({
     }
   }
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setName("");
+      setDescription("");
+      setCopyFromPrevious(true);
+      setSelectedDivisionMap({});
+    }
+    onOpenChange(nextOpen);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Buat Periode Kepengurusan Baru</DialogTitle>

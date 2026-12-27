@@ -39,14 +39,25 @@ interface SidafaStudentPickerDialogProps {
   periodId?: string;
   cabinetId?: string;
   showProposalNote?: boolean;
+  showReplaceReason?: boolean;
+  replaceReasonLabel?: string;
+  allowReassignRejected?: boolean;
   mode: "leader_or_head" | "candidate";
   confirmLabel?: string;
   isSubmitting?: boolean;
   onSelect: (payload: {
     student: EnrichedSidafaStudent;
     proposalNote?: string;
+    replaceReason?: string;
   }) => Promise<void> | void;
 }
+
+const REPLACE_REASON_PRESETS = [
+  "Boyong dari pondok",
+  "Mengundurkan diri",
+  "Mutasi / pergantian tugas",
+  "Evaluasi kepengurusan",
+];
 
 function SidafaStudentPickerBody({
   onClose,
@@ -55,6 +66,9 @@ function SidafaStudentPickerBody({
   periodId,
   cabinetId,
   showProposalNote = false,
+  showReplaceReason = false,
+  replaceReasonLabel = "Alasan Penggantian / Keluar Pengurus Sebelumnya (Opsional)",
+  allowReassignRejected = false,
   mode,
   confirmLabel = "Pilih Santri",
   isSubmitting = false,
@@ -68,6 +82,7 @@ function SidafaStudentPickerBody({
   const [selectedStudent, setSelectedStudent] =
     useState<EnrichedSidafaStudent | null>(null);
   const [proposalNote, setProposalNote] = useState("");
+  const [replaceReason, setReplaceReason] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -102,6 +117,12 @@ function SidafaStudentPickerBody({
     }
 
     if (mode === "candidate" && ctx.alreadyProposedInSelectedCabinet) {
+      if (
+        allowReassignRejected &&
+        ctx.selectedCabinetProposalStatus === "REJECTED"
+      ) {
+        return { blocked: false };
+      }
       return {
         blocked: true,
         reason: "Sudah ada di daftar kandidat kabinet ini",
@@ -116,6 +137,7 @@ function SidafaStudentPickerBody({
     await onSelect({
       student: selectedStudent,
       proposalNote: proposalNote.trim() || undefined,
+      replaceReason: replaceReason.trim() || undefined,
     });
   }
 
@@ -230,6 +252,18 @@ function SidafaStudentPickerBody({
 
                     {!blocked &&
                       mode === "candidate" &&
+                      allowReassignRejected &&
+                      student.periodContext?.selectedCabinetProposalStatus ===
+                        "REJECTED" && (
+                        <p className="flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                          <Info className="h-3.5 w-3.5 shrink-0" />
+                          Pernah keluar / ditolak di kabinet ini (dapat
+                          ditetapkan kembali)
+                        </p>
+                      )}
+
+                    {!blocked &&
+                      mode === "candidate" &&
                       otherProposals.length > 0 && (
                         <p className="flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
                           <Info className="h-3.5 w-3.5 shrink-0" />
@@ -292,18 +326,50 @@ function SidafaStudentPickerBody({
         </div>
       )}
 
-      {showProposalNote && selectedStudent && (
-        <div className="space-y-2 border-t pt-3">
-          <Label htmlFor="proposal-note" className="text-sm">
-            Catatan / Alasan Pengajuan (Opsional)
-          </Label>
-          <Textarea
-            id="proposal-note"
-            rows={2}
-            placeholder="Contoh: Berpengalaman di bagian keamanan, direkomendasikan koordinator..."
-            value={proposalNote}
-            onChange={(e) => setProposalNote(e.target.value)}
-          />
+      {(showReplaceReason || showProposalNote) && selectedStudent && (
+        <div className="space-y-3 border-t pt-3">
+          {showReplaceReason && (
+            <div className="space-y-2">
+              <Label htmlFor="replace-reason" className="text-sm">
+                {replaceReasonLabel}
+              </Label>
+              <div className="flex flex-wrap gap-1.5">
+                {REPLACE_REASON_PRESETS.map((preset) => (
+                  <Button
+                    key={preset}
+                    type="button"
+                    size="sm"
+                    variant={replaceReason === preset ? "default" : "outline"}
+                    className="h-7 text-xs"
+                    onClick={() => setReplaceReason(preset)}
+                  >
+                    {preset}
+                  </Button>
+                ))}
+              </div>
+              <Input
+                id="replace-reason"
+                placeholder="Kosongkan untuk default: Digantikan oleh santri baru..."
+                value={replaceReason}
+                onChange={(e) => setReplaceReason(e.target.value)}
+              />
+            </div>
+          )}
+
+          {showProposalNote && (
+            <div className="space-y-1.5">
+              <Label htmlFor="proposal-note" className="text-sm">
+                Catatan / Alasan Pengajuan (Opsional)
+              </Label>
+              <Textarea
+                id="proposal-note"
+                rows={2}
+                placeholder="Contoh: Berpengalaman di bagian keamanan, direkomendasikan koordinator..."
+                value={proposalNote}
+                onChange={(e) => setProposalNote(e.target.value)}
+              />
+            </div>
+          )}
         </div>
       )}
 

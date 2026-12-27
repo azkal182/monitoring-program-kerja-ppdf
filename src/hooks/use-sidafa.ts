@@ -14,6 +14,7 @@ export interface EnrichedSidafaStudent extends SidafaStudent {
       cabinetName?: string;
     } | null;
     alreadyProposedInSelectedCabinet: boolean;
+    selectedCabinetProposalStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
     proposedInCabinets: {
       cabinetId: string;
       cabinetName: string;

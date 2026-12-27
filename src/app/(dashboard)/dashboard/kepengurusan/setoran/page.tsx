@@ -399,7 +399,10 @@ export default function SetoranKandidatPage() {
               </div>
               <Select
                 value={effectiveCabinetId}
-                onValueChange={setSelectedCabinetId}
+                onValueChange={(value) => {
+                  setSelectedCabinetId(value);
+                  setPage(1);
+                }}
               >
                 <SelectTrigger className="w-full sm:w-72">
                   <SelectValue placeholder="Pilih kabinet" />

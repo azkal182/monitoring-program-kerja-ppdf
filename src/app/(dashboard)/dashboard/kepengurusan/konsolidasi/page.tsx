@@ -36,6 +36,8 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/dashboard/page-state";
+import { DataPagination } from "@/components/shared/data-pagination";
+import { buildPaginatedResponse } from "@/lib/pagination";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { RatifyPeriodDialog } from "@/components/kepengurusan/ratify-period-dialog";
 import { Button } from "@/components/ui/button";
@@ -79,7 +81,9 @@ export default function RapatKonsolidasiPage() {
   const isAdmin = session?.user?.role === "ADMIN";
   const { confirm } = useConfirmation();
 
-  const { data, isLoading, isError, error, refetch } = useActiveCandidates();
+  const { data, isLoading, isError, error, refetch } = useActiveCandidates({
+    enabled: isAdmin,
+  });
   const decisionMutation = useConsolidationDecision();
   const bulkApproveMutation = useBulkApproveCabinet();
   const updatePeriodMutation = useUpdateManagementPeriod();
@@ -88,6 +92,8 @@ export default function RapatKonsolidasiPage() {
   const [activeCabinetId, setActiveCabinetId] = useState<string>("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [ratifyDialogOpen, setRatifyDialogOpen] = useState(false);
 
   // Reject reason dialog state
@@ -149,6 +155,22 @@ export default function RapatKonsolidasiPage() {
         c.idSantri.toLowerCase().includes(q)
     );
   }, [data, selectedCabinet, filterTab, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(cabinetCandidates.length / pageSize));
+  const effectivePage = Math.min(page, totalPages);
+  const paginatedCandidates = useMemo(
+    () =>
+      buildPaginatedResponse(
+        cabinetCandidates.slice(
+          (effectivePage - 1) * pageSize,
+          effectivePage * pageSize
+        ),
+        cabinetCandidates.length,
+        effectivePage,
+        pageSize
+      ),
+    [cabinetCandidates, effectivePage, pageSize]
+  );
 
   if (session && !isAdmin) {
     return (
@@ -301,8 +323,12 @@ export default function RapatKonsolidasiPage() {
       const result = await bulkApproveMutation.mutateAsync({
         cabinetId: selectedCabinet.id,
       });
+      const invalidInfo =
+        result.skippedInvalidCount && result.skippedInvalidCount > 0
+          ? `, ${result.skippedInvalidCount} santri boyong/nonaktif dilewati`
+          : "";
       toast.success(
-        `${result.approvedCount} kandidat disetujui, ${result.skippedConflictCount} kandidat pengajuan ganda dilewati.`
+        `${result.approvedCount} kandidat disetujui, ${result.skippedConflictCount} kandidat pengajuan ganda dilewati${invalidInfo}.`
       );
     } catch (err) {
       toast.error(
@@ -488,7 +514,10 @@ export default function RapatKonsolidasiPage() {
                   <button
                     key={cabinet.id}
                     type="button"
-                    onClick={() => setActiveCabinetId(cabinet.id)}
+                    onClick={() => {
+                      setActiveCabinetId(cabinet.id);
+                      setPage(1);
+                    }}
                     className={cn(
                       "w-full rounded-lg border p-3 text-left transition-all",
                       isSelected
@@ -620,7 +649,10 @@ export default function RapatKonsolidasiPage() {
                         size="sm"
                         variant={filterTab === tab.key ? "default" : "outline"}
                         className="h-8 text-xs"
-                        onClick={() => setFilterTab(tab.key)}
+                        onClick={() => {
+                          setFilterTab(tab.key);
+                          setPage(1);
+                        }}
                       >
                         {tab.label}
                       </Button>
@@ -630,7 +662,10 @@ export default function RapatKonsolidasiPage() {
                   <Input
                     placeholder="Cari nama/NIS..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
                     className="h-8 w-full sm:w-52"
                   />
                 </div>
@@ -642,8 +677,9 @@ export default function RapatKonsolidasiPage() {
                     Tidak ada kandidat pada filter ini.
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {cabinetCandidates.map((candidate) => {
+                  <>
+                    <div className="space-y-3">
+                      {paginatedCandidates.data.map((candidate) => {
                       const { approvedElsewhere, otherProposals } =
                         candidate.conflictInfo;
                       const hasPendingElsewhere = otherProposals.some(
@@ -912,7 +948,19 @@ export default function RapatKonsolidasiPage() {
                         </div>
                       );
                     })}
-                  </div>
+                    </div>
+
+                    <DataPagination
+                      meta={paginatedCandidates.meta}
+                      onPageChange={setPage}
+                      onPageSizeChange={(nextSize) => {
+                        setPageSize(nextSize);
+                        setPage(1);
+                      }}
+                      itemLabel="kandidat"
+                      className="mt-4"
+                    />
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -982,7 +1030,10 @@ export default function RapatKonsolidasiPage() {
         open={ratifyDialogOpen}
         onOpenChange={setRatifyDialogOpen}
         period={data}
-        onSelectCabinet={(cabinetId) => setActiveCabinetId(cabinetId)}
+        onSelectCabinet={(cabinetId) => {
+          setActiveCabinetId(cabinetId);
+          setPage(1);
+        }}
       />
     </PageContent>
   );

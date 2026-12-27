@@ -33,7 +33,15 @@ export async function POST(
         where: { id },
         include: {
           cabinets: {
-            select: { id: true, name: true, hasMembers: true },
+            select: {
+              id: true,
+              name: true,
+              hasMembers: true,
+              headIdSantri: true,
+              headName: true,
+              headBoyong: true,
+              headSidafaStatus: true,
+            },
           },
         },
       });
@@ -81,7 +89,31 @@ export async function POST(
         );
       }
 
-      // Guard against any legacy boyong/nonaktif approved data before sealing
+      // Guard against any legacy boyong/nonaktif leader, cabinet head, or approved member before sealing
+      if (
+        period.leaderIdSantri &&
+        (period.leaderBoyong === true ||
+          (period.leaderSidafaStatus && period.leaderSidafaStatus !== "aktif"))
+      ) {
+        throw new ManagementError(
+          `Ketua Pondok (${period.leaderName ?? period.leaderIdSantri}) berstatus boyong/nonaktif. Ganti atau keluarkan terlebih dahulu sebelum mengesahkan.`,
+          409
+        );
+      }
+
+      const invalidHeadCabinet = period.cabinets.find(
+        (c) =>
+          c.headIdSantri &&
+          (c.headBoyong === true ||
+            (c.headSidafaStatus && c.headSidafaStatus !== "aktif"))
+      );
+      if (invalidHeadCabinet) {
+        throw new ManagementError(
+          `Ketua ${invalidHeadCabinet.name} (${invalidHeadCabinet.headName ?? invalidHeadCabinet.headIdSantri}) berstatus boyong/nonaktif. Ganti atau keluarkan terlebih dahulu sebelum mengesahkan.`,
+          409
+        );
+      }
+
       const invalidApproved = await tx.consolidationCandidate.findFirst({
         where: {
           periodId: id,

@@ -230,9 +230,13 @@ export function useManagementPeriodDetail(periodId?: string | null) {
 export function useActiveCandidates(params?: {
   periodId?: string | null;
   cabinetId?: string | null;
+  enabled?: boolean;
 }) {
   return useQuery<ManagementPeriodDetail>({
-    queryKey: ["management-candidates", params],
+    queryKey: [
+      "management-candidates",
+      { periodId: params?.periodId, cabinetId: params?.cabinetId },
+    ],
     queryFn: async () => {
       const searchParams = new URLSearchParams();
       if (params?.periodId) searchParams.set("periodId", params.periodId);
@@ -242,6 +246,7 @@ export function useActiveCandidates(params?: {
       if (!res.ok) return parseError(res, "Gagal memuat daftar kandidat");
       return res.json();
     },
+    enabled: params?.enabled ?? true,
   });
 }
 
@@ -587,6 +592,7 @@ export function useBulkApproveCabinet() {
       return res.json() as Promise<{
         approvedCount: number;
         skippedConflictCount: number;
+        skippedInvalidCount?: number;
         approvedIds: string[];
       }>;
     },

@@ -71,6 +71,32 @@ export async function GET(request: NextRequest) {
       scopeCabinetId,
     });
 
+    if (!detail) {
+      return NextResponse.json(
+        { error: "Periode tidak ditemukan" },
+        { status: 404 }
+      );
+    }
+
+    if (!isAdmin) {
+      const ownCabinets = detail.cabinets.filter(
+        (c) => c.id === scopeCabinetId
+      );
+      return NextResponse.json({
+        ...detail,
+        cabinets: ownCabinets,
+        officerHistory: [],
+        ratificationCheck: {
+          canRatify: false,
+          blockers: [],
+          warnings: [],
+          cabinetsWithPending: [],
+          cabinetsWithoutHead: [],
+          emptyMemberCabinets: [],
+        },
+      });
+    }
+
     return NextResponse.json(detail);
   } catch (error) {
     const handled = handleManagementError(

@@ -123,6 +123,18 @@ export async function PATCH(
       const finalHasMembers =
         hasMembers !== undefined ? hasMembers : cabinet.hasMembers;
 
+      if (name !== undefined && name !== cabinet.name) {
+        await tx.periodOfficerHistory.updateMany({
+          where: {
+            cabinetId,
+            isActive: true,
+          },
+          data: {
+            cabinetName: name,
+          },
+        });
+      }
+
       return tx.periodCabinet.update({
         where: { id: cabinetId },
         data: {
@@ -186,6 +198,13 @@ export async function DELETE(
       }
       assertPeriodNotRatified(cabinet.period);
 
+      if (cabinet.headIdSantri) {
+        throw new ManagementError(
+          "Kabinet masih memiliki Ketua Kabinet. Keluarkan atau lepas Ketua Kabinet terlebih dahulu sebelum menghapus kabinet.",
+          409
+        );
+      }
+
       const approvedCount = await tx.consolidationCandidate.count({
         where: {
           cabinetId,
@@ -199,6 +218,14 @@ export async function DELETE(
           409
         );
       }
+
+      await closeOfficerTenure(tx, {
+        periodId: cabinet.periodId,
+        positionType: OfficerPositionType.KETUA_KABINET,
+        cabinetId: cabinet.id,
+        exitReason: `Kabinet ${cabinet.name} dihapus dari periode`,
+        endedById: authResult.user.id,
+      });
 
       await tx.periodCabinet.delete({
         where: { id: cabinetId },

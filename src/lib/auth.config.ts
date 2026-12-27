@@ -78,6 +78,16 @@ export const authConfig = {
         return Response.redirect(new URL("/dashboard", nextUrl));
       }
 
+      // KOORDINATOR cannot access Admin-only Konsolidasi page
+      if (
+        userRole === "KOORDINATOR" &&
+        pathname.startsWith("/dashboard/kepengurusan/konsolidasi")
+      ) {
+        return Response.redirect(
+          new URL("/dashboard/kepengurusan", nextUrl)
+        );
+      }
+
       // Root redirect based on role
       if (isRootRoute) {
         if (userRole === "ANGGOTA") {

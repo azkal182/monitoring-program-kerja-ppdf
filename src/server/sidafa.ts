@@ -63,10 +63,53 @@ function getSidafaConfig() {
   return { baseUrl, apiKey };
 }
 
-async function sidafaFetch<T>(path: string, timeoutMs = 12000): Promise<T> {
+const SIDAFA_CACHE_TTL_MS = 30_000;
+const SIDAFA_CACHE_MAX_ENTRIES = 200;
+const externalStudentsCache = new Map<
+  string,
+  { expiresAt: number; value: SidafaStudentListResponse }
+>();
+
+function getCachedStudents(key: string): SidafaStudentListResponse | null {
+  const entry = externalStudentsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    externalStudentsCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedStudents(key: string, value: SidafaStudentListResponse) {
+  if (externalStudentsCache.size >= SIDAFA_CACHE_MAX_ENTRIES) {
+    const oldestKey = externalStudentsCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      externalStudentsCache.delete(oldestKey);
+    }
+  }
+  externalStudentsCache.set(key, {
+    expiresAt: Date.now() + SIDAFA_CACHE_TTL_MS,
+    value,
+  });
+}
+
+async function sidafaFetch<T>(
+  path: string,
+  timeoutMs = 12000,
+  externalSignal?: AbortSignal
+): Promise<T> {
   const { baseUrl, apiKey } = getSidafaConfig();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort("timeout"), timeoutMs);
+
+  const onExternalAbort = () => controller.abort("aborted");
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      throw new SidafaApiError("Permintaan dibatalkan", 499);
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -93,6 +136,9 @@ async function sidafaFetch<T>(path: string, timeoutMs = 12000): Promise<T> {
     if (error instanceof SidafaApiError) {
       throw error;
     }
+    if (externalSignal?.aborted) {
+      throw new SidafaApiError("Permintaan dibatalkan", 499);
+    }
     if (error instanceof Error && error.name === "AbortError") {
       throw new SidafaApiError(
         "Koneksi ke API SIDAFA timeout. Silakan coba lagi.",
@@ -105,6 +151,9 @@ async function sidafaFetch<T>(path: string, timeoutMs = 12000): Promise<T> {
     );
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -113,20 +162,34 @@ export async function searchExternalStudents(params: {
   status?: "aktif" | "nonaktif";
   page?: number;
   limit?: number;
+  signal?: AbortSignal;
 }): Promise<SidafaStudentListResponse> {
   const query = new URLSearchParams();
-  if (params.search?.trim()) {
-    query.set("search", params.search.trim());
+  const normalizedSearch = params.search?.trim() ?? "";
+  if (normalizedSearch) {
+    query.set("search", normalizedSearch);
   }
   if (params.status) {
     query.set("status", params.status);
   }
-  query.set("page", String(Math.max(1, params.page ?? 1)));
-  query.set("limit", String(Math.min(100, Math.max(1, params.limit ?? 20))));
+  const page = Math.max(1, Math.floor(params.page ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(params.limit ?? 20)));
+  query.set("page", String(page));
+  query.set("limit", String(limit));
 
-  return sidafaFetch<SidafaStudentListResponse>(
-    `/external/students?${query.toString()}`
+  const queryString = query.toString();
+  const cached = getCachedStudents(queryString);
+  if (cached) {
+    return cached;
+  }
+
+  const res = await sidafaFetch<SidafaStudentListResponse>(
+    `/external/students?${queryString}`,
+    12000,
+    params.signal
   );
+  setCachedStudents(queryString, res);
+  return res;
 }
 
 /**
@@ -137,14 +200,15 @@ export async function searchActiveNonBoyongStudents(params: {
   search?: string;
   page?: number;
   limit?: number;
+  signal?: AbortSignal;
 }): Promise<{
   success: boolean;
   message: string;
   data: SidafaStudent[];
   pagination: SidafaFilteredPagination;
 }> {
-  const page = Math.max(1, params.page ?? 1);
-  const limit = Math.min(50, Math.max(1, params.limit ?? 15));
+  const page = Math.min(50, Math.max(1, Math.floor(params.page ?? 1)));
+  const limit = Math.min(50, Math.max(1, Math.floor(params.limit ?? 15)));
   const startIndex = (page - 1) * limit;
   const targetNeeded = startIndex + limit + 1; // +1 to detect hasNext
   const maxUpstreamPages = 20;
@@ -154,6 +218,7 @@ export async function searchActiveNonBoyongStudents(params: {
     status: "aktif",
     page: 1,
     limit: 100,
+    signal: params.signal,
   });
 
   const filtered: SidafaStudent[] = firstBatch.data.filter(
@@ -165,6 +230,10 @@ export async function searchActiveNonBoyongStudents(params: {
   const pageLimitCap = Math.min(totalPages, maxUpstreamPages);
 
   while (filtered.length < targetNeeded && nextUpstreamPage <= pageLimitCap) {
+    if (params.signal?.aborted) {
+      throw new SidafaApiError("Permintaan dibatalkan", 499);
+    }
+
     const batchPages: number[] = [];
     for (
       let i = 0;
@@ -181,6 +250,7 @@ export async function searchActiveNonBoyongStudents(params: {
           status: "aktif",
           page: p,
           limit: 100,
+          signal: params.signal,
         })
       )
     );

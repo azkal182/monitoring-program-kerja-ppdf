@@ -6,6 +6,7 @@ import {
   Role,
 } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
+import { bulkApproveCabinetSchema } from "@/lib/validations/management";
 import {
   assertPeriodNotRatified,
   assertStudentAvailableForPosition,
@@ -25,10 +26,22 @@ export async function POST(
 
     const { cabinetId } = await params;
     const body = await request.json().catch(() => ({}));
+    const parsed = bulkApproveCabinetSchema.safeParse({
+      ...(body && typeof body === "object" ? body : {}),
+      cabinetId,
+    });
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Data tidak valid" },
+        { status: 400 }
+      );
+    }
+
     const decisionReason =
-      typeof body?.decisionReason === "string" && body.decisionReason.trim()
-        ? body.decisionReason.trim()
-        : "Disetujui secara kolektif (kandidat tunggal)";
+      parsed.data.decisionReason ||
+      "Disetujui secara kolektif (kandidat tunggal)";
+    const selectedIds = parsed.data.candidateIds;
 
     const result = await prisma.$transaction(async (tx) => {
       const cabinet = await tx.periodCabinet.findUnique({
@@ -52,12 +65,20 @@ export async function POST(
         where: {
           cabinetId,
           status: CandidateStatus.PENDING,
+          ...(selectedIds && selectedIds.length > 0
+            ? { id: { in: selectedIds } }
+            : {}),
         },
         orderBy: { createdAt: "asc" },
       });
 
       if (pendingCandidates.length === 0) {
-        return { approvedCount: 0, skippedConflictCount: 0, approvedIds: [] };
+        return {
+          approvedCount: 0,
+          skippedConflictCount: 0,
+          skippedInvalidCount: 0,
+          approvedIds: [],
+        };
       }
 
       const studentIds = pendingCandidates.map((c) => c.idSantri);
@@ -76,8 +97,14 @@ export async function POST(
       const conflictStudentIds = new Set(otherProposals.map((p) => p.idSantri));
       const approvedIds: string[] = [];
       let skippedConflictCount = 0;
+      let skippedInvalidCount = 0;
 
       for (const candidate of pendingCandidates) {
+        if (candidate.boyong || candidate.sidafaStatus !== "aktif") {
+          skippedInvalidCount++;
+          continue;
+        }
+
         if (conflictStudentIds.has(candidate.idSantri)) {
           skippedConflictCount++;
           continue;
@@ -125,6 +152,7 @@ export async function POST(
       return {
         approvedCount: approvedIds.length,
         skippedConflictCount,
+        skippedInvalidCount,
         approvedIds,
       };
     });

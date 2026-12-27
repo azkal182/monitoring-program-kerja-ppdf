@@ -213,9 +213,11 @@ export default function KepengurusanPage() {
   async function handlePickerSelect({
     student,
     proposalNote,
+    replaceReason,
   }: {
     student: { idSantri: string; nama: string };
     proposalNote?: string;
+    replaceReason?: string;
   }) {
     if (!detail || !pickerTarget) return;
 
@@ -227,7 +229,7 @@ export default function KepengurusanPage() {
           idSantri: student.idSantri,
           entryNote: proposalNote,
           replaceReason: detail.leader
-            ? `Digantikan oleh ${student.nama}`
+            ? replaceReason || `Digantikan oleh ${student.nama}`
             : undefined,
         });
         toast.success(`${student.nama} ditetapkan sebagai Ketua Pondok`);
@@ -239,7 +241,7 @@ export default function KepengurusanPage() {
           idSantri: student.idSantri,
           entryNote: proposalNote,
           replaceReason: pickerTarget.cabinet.headName
-            ? `Digantikan oleh ${student.nama}`
+            ? replaceReason || `Digantikan oleh ${student.nama}`
             : undefined,
         });
         toast.success(
@@ -384,7 +386,11 @@ export default function KepengurusanPage() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Select
             value={effectivePeriodId ?? ""}
-            onValueChange={(value) => setSelectedPeriodId(value)}
+            onValueChange={(value) => {
+              setSelectedPeriodId(value);
+              setHistoryPage(1);
+              setHistorySearch("");
+            }}
           >
             <SelectTrigger className="w-full sm:w-60">
               <SelectValue placeholder="Pilih periode" />
@@ -1273,7 +1279,20 @@ export default function KepengurusanPage() {
                 ? "candidate"
                 : "leader_or_head"
             }
+            allowReassignRejected={pickerTarget?.type === "direct_member"}
             showProposalNote={true}
+            showReplaceReason={
+              (pickerTarget?.type === "leader" && Boolean(detail.leader)) ||
+              (pickerTarget?.type === "cabinet_head" &&
+                Boolean(pickerTarget.cabinet.headName))
+            }
+            replaceReasonLabel={
+              pickerTarget?.type === "leader"
+                ? `Alasan Penggantian Ketua Pondok (${detail.leader?.nama ?? ""})`
+                : pickerTarget?.type === "cabinet_head"
+                  ? `Alasan Penggantian Ketua ${pickerTarget.cabinet.name} (${pickerTarget.cabinet.headName ?? ""})`
+                  : undefined
+            }
             confirmLabel={
               pickerTarget?.type === "direct_member"
                 ? "Tetapkan Anggota"

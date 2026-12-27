@@ -66,6 +66,13 @@ export async function PUT(
           );
         }
 
+        if (candidate.boyong || candidate.sidafaStatus !== "aktif") {
+          throw new ManagementError(
+            `${candidate.nama} berstatus boyong atau nonaktif di SIDAFA dan tidak dapat disetujui sebagai anggota.`,
+            409
+          );
+        }
+
         // Cannot be Ketua Pondok or Ketua Kabinet
         await assertStudentAvailableForPosition(
           tx,
