@@ -19,6 +19,10 @@ import {
   Loader2,
   Info,
   ShieldCheck,
+  Monitor,
+  Minimize2,
+  Search,
+  ChevronRight,
 } from "lucide-react";
 
 import {
@@ -31,6 +35,7 @@ import {
 } from "@/hooks/use-management";
 import { useLegacyOfficers } from "@/hooks/use-legacy-officers";
 import { useConfirmation } from "@/contexts/confirmation-context";
+import { useSidebar } from "@/components/ui/sidebar";
 import { formatInJakarta } from "@/lib/timezone";
 import { PageContent } from "@/components/dashboard/page-content";
 import {
@@ -82,6 +87,7 @@ export default function RapatKonsolidasiPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
   const { confirm } = useConfirmation();
+  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates({
     enabled: isAdmin,
@@ -97,6 +103,7 @@ export default function RapatKonsolidasiPage() {
   const [activeCabinetId, setActiveCabinetId] = useState<string>("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [projectorMode, setProjectorMode] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [ratifyDialogOpen, setRatifyDialogOpen] = useState(false);
@@ -105,6 +112,34 @@ export default function RapatKonsolidasiPage() {
   const [rejectTarget, setRejectTarget] =
     useState<CandidateWithConflict | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+
+  function toggleProjectorMode() {
+    const next = !projectorMode;
+    setProjectorMode(next);
+    if (next && sidebarOpen) {
+      setSidebarOpen(false);
+    } else if (!next && !sidebarOpen) {
+      setSidebarOpen(true);
+    }
+  }
+
+  const unresolvedConflictStudentsCount = useMemo(() => {
+    if (!data) return 0;
+    const byStudent = new Map<string, CandidateWithConflict[]>();
+    for (const c of data.candidates) {
+      const list = byStudent.get(c.idSantri) ?? [];
+      list.push(c);
+      byStudent.set(c.idSantri, list);
+    }
+    let count = 0;
+    for (const proposals of byStudent.values()) {
+      if (proposals.length < 2) continue;
+      const hasApproved = proposals.some((p) => p.status === "APPROVED");
+      const hasPending = proposals.some((p) => p.status === "PENDING");
+      if (!hasApproved && hasPending) count++;
+    }
+    return count;
+  }, [data]);
 
   const memberCabinets = useMemo(
     () => (data?.cabinets ?? []).filter((c) => c.hasMembers),
@@ -395,135 +430,230 @@ export default function RapatKonsolidasiPage() {
   }
 
   return (
-    <PageContent
-      title="Rapat Konsolidasi"
-      description={`Periode Aktif: ${data.name} — Pembahasan kandidat anggota dilakukan per kabinet dengan indikator pengajuan ganda.`}
-      actions={
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <div className={cn("space-y-4", projectorMode && "space-y-3")}>
+      {/* Compact Projector-Ready Top Header */}
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1
+              className={cn(
+                "font-bold tracking-tight",
+                projectorMode ? "text-2xl lg:text-3xl" : "text-xl lg:text-2xl"
+              )}
+            >
+              Rapat Konsolidasi
+            </h1>
+            <Badge variant="secondary">{data.name}</Badge>
+            {data.isRatified && (
+              <Badge className="bg-emerald-600 hover:bg-emerald-600">
+                <ShieldCheck className="mr-1 h-3 w-3" />
+                Disahkan
+              </Badge>
+            )}
+          </div>
+          {!projectorMode && (
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              Pembahasan kandidat anggota per kabinet dengan deteksi pengajuan
+              ganda.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={projectorMode ? "default" : "outline"}
+            onClick={toggleProjectorMode}
+          >
+            {projectorMode ? (
+              <>
+                <Minimize2 className="mr-1.5 h-4 w-4" />
+                Keluar Proyektor
+              </>
+            ) : (
+              <>
+                <Monitor className="mr-1.5 h-4 w-4" />
+                Mode Proyektor
+              </>
+            )}
+          </Button>
+
+          {data.summary.totalMultipleProposalStudents > 0 && (
+            <Button
+              asChild
+              size="sm"
+              variant={
+                unresolvedConflictStudentsCount > 0 ? "default" : "outline"
+              }
+              className={cn(
+                unresolvedConflictStudentsCount > 0 &&
+                  "bg-amber-600 text-white hover:bg-amber-700"
+              )}
+            >
+              <Link href="/dashboard/kepengurusan/konsolidasi/ganda">
+                <AlertTriangle className="mr-1.5 h-4 w-4" />
+                Pengajuan Ganda
+                <Badge
+                  variant="secondary"
+                  className="ml-1.5 bg-background/90 text-foreground"
+                >
+                  {unresolvedConflictStudentsCount > 0
+                    ? `${unresolvedConflictStudentsCount} perlu putus`
+                    : `${data.summary.totalMultipleProposalStudents} selesai`}
+                </Badge>
+              </Link>
+            </Button>
+          )}
+
           {!data.isRatified ? (
             <>
               <Button
+                size="sm"
                 variant={data.isSubmissionLocked ? "outline" : "secondary"}
                 onClick={handleToggleLock}
                 disabled={updatePeriodMutation.isPending}
-                className="w-full whitespace-nowrap sm:w-auto"
               >
                 {data.isSubmissionLocked ? (
                   <>
-                    <Unlock className="mr-2 h-4 w-4" />
-                    Setoran Dikunci (Klik untuk Buka)
+                    <Unlock className="mr-1.5 h-4 w-4" />
+                    Buka Setoran
                   </>
                 ) : (
                   <>
-                    <Lock className="mr-2 h-4 w-4" />
-                    Kunci Setoran Selama Rapat
+                    <Lock className="mr-1.5 h-4 w-4" />
+                    Kunci Setoran
                   </>
                 )}
               </Button>
               <Button
+                size="sm"
                 onClick={() => setRatifyDialogOpen(true)}
-                className="w-full whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 sm:w-auto"
+                className="bg-emerald-600 hover:bg-emerald-700"
               >
-                <ShieldCheck className="mr-2 h-4 w-4" />
-                Sahkan Hasil Konsolidasi
+                <ShieldCheck className="mr-1.5 h-4 w-4" />
+                Sahkan Hasil
               </Button>
             </>
           ) : (
             <Button
+              size="sm"
               variant="outline"
               onClick={handleUnratify}
               disabled={unratifyMutation.isPending}
-              className="w-full whitespace-nowrap sm:w-auto"
             >
-              <RotateCcw className="mr-2 h-4 w-4" />
-              Buka Revisi Pengesahan
+              <RotateCcw className="mr-1.5 h-4 w-4" />
+              Buka Revisi
             </Button>
           )}
         </div>
-      }
-    >
+      </div>
+
       {data.isRatified && (
-        <Alert className="border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <Alert className="border-emerald-300 bg-emerald-50/70 py-2.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
           <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          <AlertTitle>Hasil Rapat Konsolidasi Telah Disahkan</AlertTitle>
+          <AlertTitle className="text-sm">
+            Hasil Rapat Konsolidasi Telah Disahkan
+          </AlertTitle>
           <AlertDescription className="text-xs">
-            Disahkan oleh{" "}
-            <strong>{data.ratifiedBy?.name ?? "Admin"}</strong>
+            Disahkan oleh <strong>{data.ratifiedBy?.name ?? "Admin"}</strong>
             {data.ratifiedAt
               ? ` pada ${formatInJakarta(data.ratifiedAt, "dd MMM yyyy, HH:mm")} WIB`
               : ""}
-            . Seluruh keputusan rapat dikunci agar struktur resmi tetap rapi.
-            {data.ratificationNote ? ` Catatan: "${data.ratificationNote}"` : ""}
+            {data.ratificationNote ? ` • "${data.ratificationNote}"` : ""}
           </AlertDescription>
         </Alert>
       )}
-      {/* Summary Bar */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Kabinet Dibahas</CardDescription>
-            <CardTitle className="text-2xl">{memberCabinets.length}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Kandidat Unik</CardDescription>
-            <CardTitle className="text-2xl">
-              {data.summary.totalUniqueCandidates}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Pengajuan Ganda</CardDescription>
-            <CardTitle className="text-2xl text-amber-600 dark:text-amber-400">
+
+      {/* Compact Metric Strip (Space-Efficient for Projector) */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="rounded-lg border bg-card px-3.5 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Kabinet Dibahas
+          </p>
+          <p className="mt-0.5 text-xl font-bold tabular-nums">
+            {memberCabinets.length}
+          </p>
+        </div>
+
+        <div className="rounded-lg border bg-card px-3.5 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Kandidat Unik
+          </p>
+          <p className="mt-0.5 text-xl font-bold tabular-nums">
+            {data.summary.totalUniqueCandidates}
+          </p>
+        </div>
+
+        <Link
+          href="/dashboard/kepengurusan/konsolidasi/ganda"
+          className={cn(
+            "group rounded-lg border bg-card px-3.5 py-2.5 transition-colors hover:bg-muted/40",
+            unresolvedConflictStudentsCount > 0 &&
+              "border-amber-400 bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/25"
+          )}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Pengajuan Ganda
+            </p>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <p className="text-xl font-bold text-amber-600 tabular-nums dark:text-amber-400">
               {data.summary.totalMultipleProposalStudents}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Sudah Ditetapkan / Menunggu</CardDescription>
-            <CardTitle className="text-2xl">
-              {data.summary.totalApprovedMembers} /{" "}
-              <span className="text-muted-foreground">
-                {data.summary.totalPendingProposals}
-              </span>
-            </CardTitle>
-          </CardHeader>
-        </Card>
+            </p>
+            <span className="text-xs text-muted-foreground">
+              {unresolvedConflictStudentsCount > 0
+                ? `${unresolvedConflictStudentsCount} belum putus`
+                : "selesai semua"}
+            </span>
+          </div>
+        </Link>
+
+        <div className="rounded-lg border bg-card px-3.5 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Disetujui / Menunggu
+          </p>
+          <p className="mt-0.5 text-xl font-bold tabular-nums">
+            <span className="text-emerald-600 dark:text-emerald-400">
+              {data.summary.totalApprovedMembers}
+            </span>{" "}
+            <span className="text-sm font-normal text-muted-foreground">
+              / {data.summary.totalPendingProposals}
+            </span>
+          </p>
+        </div>
+
         <Link
           href="/dashboard/kepengurusan/pengurus-lama"
-          className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "group col-span-2 rounded-lg border bg-card px-3.5 py-2.5 transition-colors hover:bg-muted/40 sm:col-span-1",
+            (legacyData?.summary.unassignedCount ?? 0) > 0 &&
+              "border-rose-300 dark:border-rose-900/60"
+          )}
         >
-          <Card
-            className={cn(
-              "h-full transition-colors hover:bg-muted/30",
-              (legacyData?.summary.unassignedCount ?? 0) > 0 &&
-                "border-rose-200 dark:border-rose-900/60"
-            )}
-          >
-            <CardHeader className="pb-2">
-              <CardDescription>Pengurus Lama Belum Masuk</CardDescription>
-              <CardTitle
-                className={cn(
-                  "text-2xl tabular-nums",
-                  (legacyData?.summary.unassignedCount ?? 0) > 0
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "text-emerald-600 dark:text-emerald-400"
-                )}
-              >
-                {legacyData ? legacyData.summary.unassignedCount : "-"}
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                {legacyData
-                  ? legacyData.summary.totalTracked > 0
-                    ? `dari ${legacyData.summary.totalTracked} dipantau • Lihat daftar →`
-                    : "Belum ada data • Import →"
-                  : "Memuat..."}
-              </p>
-            </CardHeader>
-          </Card>
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Pengurus Lama
+            </p>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <p
+              className={cn(
+                "text-xl font-bold tabular-nums",
+                (legacyData?.summary.unassignedCount ?? 0) > 0
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-emerald-600 dark:text-emerald-400"
+              )}
+            >
+              {legacyData ? legacyData.summary.unassignedCount : "-"}
+            </p>
+            <span className="text-xs text-muted-foreground">
+              belum masuk
+            </span>
+          </div>
         </Link>
       </div>
 
@@ -533,7 +663,7 @@ export default function RapatKonsolidasiPage() {
           description="Tambahkan kabinet dengan opsi memiliki anggota di menu Struktur & Periode."
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
           {/* Panel Kiri: Daftar Kabinet (1 per 1) */}
           <Card className="h-fit">
             <CardHeader className="pb-3">
@@ -697,15 +827,18 @@ export default function RapatKonsolidasiPage() {
                     ))}
                   </div>
 
-                  <Input
-                    placeholder="Cari nama/NIS..."
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setPage(1);
-                    }}
-                    className="h-8 w-full sm:w-52"
-                  />
+                  <div className="relative w-full sm:w-52">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Cari nama/NIS..."
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setPage(1);
+                      }}
+                      className="h-8 w-full pl-8"
+                    />
+                  </div>
                 </div>
               </CardHeader>
 
@@ -760,7 +893,14 @@ export default function RapatKonsolidasiPage() {
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-base font-semibold">
+                                <span
+                                  className={cn(
+                                    "font-bold",
+                                    projectorMode
+                                      ? "text-lg lg:text-xl"
+                                      : "text-base"
+                                  )}
+                                >
                                   {candidate.nama}
                                 </span>
                                 <Badge variant="outline" className="text-xs">
@@ -1087,6 +1227,6 @@ export default function RapatKonsolidasiPage() {
           setPage(1);
         }}
       />
-    </PageContent>
+    </div>
   );
 }

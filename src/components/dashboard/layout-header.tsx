@@ -56,6 +56,14 @@ function getBreadcrumbs(pathname: string): Crumb[] {
       { label: "Setoran Kandidat" },
     ];
   }
+  if (pathname.startsWith("/dashboard/kepengurusan/konsolidasi/ganda")) {
+    return [
+      base,
+      { label: "Kepengurusan", href: "/dashboard/kepengurusan" },
+      { label: "Rapat Konsolidasi", href: "/dashboard/kepengurusan/konsolidasi" },
+      { label: "Pengajuan Ganda" },
+    ];
+  }
   if (pathname.startsWith("/dashboard/kepengurusan/konsolidasi")) {
     return [
       base,
