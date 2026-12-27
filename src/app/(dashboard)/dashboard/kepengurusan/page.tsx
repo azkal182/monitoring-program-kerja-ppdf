@@ -21,6 +21,7 @@ import {
   RotateCcw,
   History,
   Search,
+  FileSpreadsheet,
 } from "lucide-react";
 
 import {
@@ -496,6 +497,14 @@ export default function KepengurusanPage() {
                     <Link href="/dashboard/kepengurusan/konsolidasi">
                       <Scale className="mr-2 h-4 w-4" />
                       Rapat Konsolidasi
+                    </Link>
+                  </Button>
+                )}
+                {isAdmin && detail.isActive && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/dashboard/kepengurusan/pengurus-lama">
+                      <FileSpreadsheet className="mr-2 h-4 w-4" />
+                      Pengurus Lama
                     </Link>
                   </Button>
                 )}

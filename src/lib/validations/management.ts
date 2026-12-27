@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { CandidateStatus, OfficerPositionType } from "@/generated/prisma/enums";
+import {
+  CandidateStatus,
+  LegacyOfficerFollowUpStatus,
+  OfficerPositionType,
+} from "@/generated/prisma/enums";
 
 export const createPeriodSchema = z.object({
   name: z
@@ -121,6 +125,34 @@ export const midtermExitSchema = z.object({
     .min(2, "Alasan keluar wajib diisi (minimal 2 karakter)")
     .max(500),
 });
+
+export const updateLegacyOfficerSchema = z.object({
+  nama: z.string().trim().min(2, "Nama minimal 2 karakter").max(200).optional(),
+  oldUnit: z.string().trim().max(150).nullable().optional(),
+  alamat: z.string().trim().max(500).nullable().optional(),
+  followUpStatus: z
+    .enum([
+      LegacyOfficerFollowUpStatus.BELUM_DITENTUKAN,
+      LegacyOfficerFollowUpStatus.LANJUT,
+      LegacyOfficerFollowUpStatus.BOYONG,
+      LegacyOfficerFollowUpStatus.TIDAK_LANJUT,
+    ])
+    .optional(),
+  followUpNote: z.string().trim().max(500).nullable().optional(),
+});
+
+export const nominateLegacyOfficerSchema = z.object({
+  cabinetId: z.string().trim().min(1, "Kabinet tujuan wajib dipilih"),
+  proposalNote: z.string().trim().max(500).optional(),
+  directApprove: z.boolean().optional().default(false),
+});
+
+export type UpdateLegacyOfficerInput = z.input<
+  typeof updateLegacyOfficerSchema
+>;
+export type NominateLegacyOfficerInput = z.input<
+  typeof nominateLegacyOfficerSchema
+>;
 
 export type CreatePeriodInput = z.input<typeof createPeriodSchema>;
 export type UpdatePeriodInput = z.input<typeof updatePeriodSchema>;

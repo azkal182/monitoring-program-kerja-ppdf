@@ -51,6 +51,13 @@ enum OfficerEntrySource {
     MASUK_TENGAH_PERIODE
 }
 
+enum LegacyOfficerFollowUpStatus {
+    BELUM_DITENTUKAN
+    LANJUT
+    BOYONG
+    TIDAK_LANJUT
+}
+
 model User {
     id                String             @id @default(cuid())
     name              String
@@ -344,4 +351,20 @@ model PeriodOfficerHistory {
     @@index([periodId, isActive])
     @@index([periodId, idSantri])
     @@index([cabinetId, isActive])
+}
+
+model LegacyOfficer {
+    id             String                      @id @default(cuid())
+    nis            String                      @unique
+    nama           String
+    oldUnit        String?
+    alamat         String?
+    batchLabel     String?
+    followUpStatus LegacyOfficerFollowUpStatus @default(BELUM_DITENTUKAN)
+    followUpNote   String?
+    createdAt      DateTime                    @default(now())
+    updatedAt      DateTime                    @updatedAt
+
+    @@index([oldUnit])
+    @@index([followUpStatus])
 }

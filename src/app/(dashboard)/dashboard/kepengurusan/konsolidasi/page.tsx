@@ -507,7 +507,7 @@ export default function RapatKonsolidasiPage() {
                 Pilih kabinet untuk dibahas satu per satu
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="max-h-[420px] space-y-2 overflow-y-auto lg:max-h-[calc(100vh-260px)]">
               {memberCabinets.map((cabinet, idx) => {
                 const isSelected = cabinet.id === effectiveCabinetId;
                 return (
@@ -673,8 +673,22 @@ export default function RapatKonsolidasiPage() {
 
               <CardContent>
                 {cabinetCandidates.length === 0 ? (
-                  <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-                    Tidak ada kandidat pada filter ini.
+                  <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
+                    <p>Tidak ada kandidat pada filter ini.</p>
+                    {(filterTab !== "all" || searchQuery.trim() !== "") && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setFilterTab("all");
+                          setSearchQuery("");
+                          setPage(1);
+                        }}
+                      >
+                        Reset Filter
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <>

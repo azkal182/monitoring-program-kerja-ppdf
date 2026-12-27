@@ -524,6 +524,7 @@ export function useSubmitCandidate() {
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }

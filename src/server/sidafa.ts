@@ -302,3 +302,37 @@ export async function getExternalStudentById(
 
   return res.data;
 }
+
+export async function findExternalStudentByNis(
+  nis: string
+): Promise<SidafaStudent> {
+  const trimmed = nis.trim();
+  if (!trimmed) {
+    throw new SidafaApiError("NIS wajib diisi", 400);
+  }
+
+  const normalizedTarget = trimmed.toLowerCase();
+  const query = new URLSearchParams({
+    search: trimmed,
+    page: "1",
+    limit: "50",
+  });
+
+  // Query live (uncached) so status aktif/boyong is always fresh during nomination
+  const res = await sidafaFetch<SidafaStudentListResponse>(
+    `/external/students?${query.toString()}`
+  );
+
+  const exactMatch = (res?.data ?? []).find(
+    (s) => s.nis?.trim().toLowerCase() === normalizedTarget
+  );
+
+  if (!exactMatch) {
+    throw new SidafaApiError(
+      `Santri dengan NIS ${trimmed} tidak ditemukan di SIDAFA`,
+      404
+    );
+  }
+
+  return exactMatch;
+}

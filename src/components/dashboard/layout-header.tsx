@@ -63,6 +63,13 @@ function getBreadcrumbs(pathname: string): Crumb[] {
       { label: "Rapat Konsolidasi" },
     ];
   }
+  if (pathname.startsWith("/dashboard/kepengurusan/pengurus-lama")) {
+    return [
+      base,
+      { label: "Kepengurusan", href: "/dashboard/kepengurusan" },
+      { label: "Pengurus Lama" },
+    ];
+  }
   if (pathname.startsWith("/dashboard/kepengurusan")) {
     return [base, { label: "Struktur & Periode" }];
   }

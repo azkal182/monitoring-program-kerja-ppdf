@@ -18,6 +18,7 @@ import {
   UsersRound,
   UserPlus,
   Scale,
+  FileSpreadsheet,
   CheckSquare,
   CalendarDays,
 } from "lucide-react";
@@ -125,6 +126,12 @@ const navigationGroups: NavigationGroup[] = [
         name: "Rapat Konsolidasi",
         href: "/dashboard/kepengurusan/konsolidasi",
         icon: Scale,
+        adminOnly: true,
+      },
+      {
+        name: "Pengurus Lama",
+        href: "/dashboard/kepengurusan/pengurus-lama",
+        icon: FileSpreadsheet,
         adminOnly: true,
       },
     ],
