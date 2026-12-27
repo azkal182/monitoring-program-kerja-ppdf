@@ -48,7 +48,10 @@ export async function PATCH(
     const updated = await prisma.$transaction(async (tx) => {
       const cabinet = await tx.periodCabinet.findUnique({
         where: { id: cabinetId },
-        include: { period: { select: { isRatified: true } } },
+        include: {
+          period: { select: { isActive: true, isRatified: true } },
+          division: { select: { id: true, name: true } },
+        },
       });
 
       if (!cabinet) {
@@ -123,6 +126,42 @@ export async function PATCH(
       const finalHasMembers =
         hasMembers !== undefined ? hasMembers : cabinet.hasMembers;
 
+      if (
+        name !== undefined &&
+        cabinet.period.isActive &&
+        name !== cabinet.division.name
+      ) {
+        const duplicateDivision = await tx.division.findFirst({
+          where: { name, NOT: { id: cabinet.divisionId } },
+          select: { id: true },
+        });
+        if (duplicateDivision) {
+          throw new ManagementError(
+            "Nama departemen/kabinet sudah digunakan oleh departemen lain",
+            400
+          );
+        }
+
+        await tx.division.update({
+          where: { id: cabinet.divisionId },
+          data: {
+            name,
+            ...(hasMembers !== undefined && {
+              defaultHasMembers: hasMembers,
+            }),
+          },
+        });
+      } else if (
+        cabinet.period.isActive &&
+        hasMembers !== undefined &&
+        hasMembers !== cabinet.hasMembers
+      ) {
+        await tx.division.update({
+          where: { id: cabinet.divisionId },
+          data: { defaultHasMembers: hasMembers },
+        });
+      }
+
       if (name !== undefined && name !== cabinet.name) {
         await tx.periodOfficerHistory.updateMany({
           where: {
@@ -191,7 +230,10 @@ export async function DELETE(
     await prisma.$transaction(async (tx) => {
       const cabinet = await tx.periodCabinet.findUnique({
         where: { id: cabinetId },
-        include: { period: { select: { isRatified: true } } },
+        include: {
+          period: { select: { isActive: true, isRatified: true } },
+          division: { select: { id: true, name: true } },
+        },
       });
       if (!cabinet) {
         throw new ManagementError("Kabinet tidak ditemukan", 404);

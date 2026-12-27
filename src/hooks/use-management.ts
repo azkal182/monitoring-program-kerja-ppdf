@@ -489,6 +489,7 @@ export function useUpdatePeriodCabinet() {
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
       queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
       queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
+      queryClient.invalidateQueries({ queryKey: ["divisions"] });
     },
   });
 }

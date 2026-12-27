@@ -96,9 +96,37 @@ export async function PUT(
       );
     }
 
-    const division = await prisma.division.update({
-      where: { id },
-      data: parsed.data,
+    const division = await prisma.$transaction(async (tx) => {
+      const updatedDivision = await tx.division.update({
+        where: { id },
+        data: parsed.data,
+      });
+
+      const activeCabinets = await tx.periodCabinet.findMany({
+        where: {
+          divisionId: id,
+          period: { isActive: true },
+        },
+        select: { id: true, name: true },
+      });
+
+      for (const cab of activeCabinets) {
+        if (cab.name !== updatedDivision.name) {
+          await tx.periodCabinet.update({
+            where: { id: cab.id },
+            data: { name: updatedDivision.name },
+          });
+          await tx.periodOfficerHistory.updateMany({
+            where: {
+              cabinetId: cab.id,
+              isActive: true,
+            },
+            data: { cabinetName: updatedDivision.name },
+          });
+        }
+      }
+
+      return updatedDivision;
     });
 
     return NextResponse.json(division);

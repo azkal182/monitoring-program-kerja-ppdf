@@ -179,6 +179,10 @@ export function useUpdateDivision() {
     mutationFn: updateDivision,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["divisions"] });
+      queryClient.invalidateQueries({ queryKey: ["management-periods"] });
+      queryClient.invalidateQueries({ queryKey: ["management-period"] });
+      queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
     },
   });
 }
