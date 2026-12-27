@@ -35,7 +35,7 @@ import {
 } from "@/hooks/use-management";
 import { useLegacyOfficers } from "@/hooks/use-legacy-officers";
 import { useConfirmation } from "@/contexts/confirmation-context";
-import { useSidebar } from "@/components/ui/sidebar";
+import { useProjectorMode } from "@/hooks/use-projector-mode";
 import { formatInJakarta } from "@/lib/timezone";
 import { PageContent } from "@/components/dashboard/page-content";
 import {
@@ -87,7 +87,7 @@ export default function RapatKonsolidasiPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
   const { confirm } = useConfirmation();
-  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
+  const { projectorMode, toggleProjectorMode } = useProjectorMode();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates({
     enabled: isAdmin,
@@ -103,7 +103,6 @@ export default function RapatKonsolidasiPage() {
   const [activeCabinetId, setActiveCabinetId] = useState<string>("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [projectorMode, setProjectorMode] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [ratifyDialogOpen, setRatifyDialogOpen] = useState(false);
@@ -112,16 +111,6 @@ export default function RapatKonsolidasiPage() {
   const [rejectTarget, setRejectTarget] =
     useState<CandidateWithConflict | null>(null);
   const [rejectReason, setRejectReason] = useState("");
-
-  function toggleProjectorMode() {
-    const next = !projectorMode;
-    setProjectorMode(next);
-    if (next && sidebarOpen) {
-      setSidebarOpen(false);
-    } else if (!next && !sidebarOpen) {
-      setSidebarOpen(true);
-    }
-  }
 
   const unresolvedConflictStudentsCount = useMemo(() => {
     if (!data) return 0;
@@ -430,7 +419,13 @@ export default function RapatKonsolidasiPage() {
   }
 
   return (
-    <div className={cn("space-y-4", projectorMode && "space-y-3")}>
+    <div
+      className={cn(
+        "space-y-4",
+        projectorMode &&
+          "fixed inset-0 z-40 space-y-3 overflow-y-auto bg-background p-4 lg:p-6"
+      )}
+    >
       {/* Compact Projector-Ready Top Header */}
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-0.5">
