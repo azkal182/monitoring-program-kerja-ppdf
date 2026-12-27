@@ -12,6 +12,7 @@ import {
   formatInJakarta,
 } from "@/lib/timezone";
 import { endOfMonth, startOfMonth, getDaysInMonth } from "date-fns";
+import { getOperationalPeriod } from "@/server/period-context";
 
 interface CalendarEvent {
   programId: string;
@@ -60,7 +61,22 @@ export async function GET(request: NextRequest) {
     const monthEndKey = getJakartaDateKey(monthEnd);
     const daysInMonth = getDaysInMonth(jakartaTarget);
 
-    const where: Record<string, unknown> = { isActive: true };
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        month: monthKey,
+        timezone: APP_TIME_ZONE,
+        eventsByDate: {},
+        programs: [],
+        hasDailyPrograms: false,
+      });
+    }
+
+    const where: Record<string, unknown> = {
+      isActive: true,
+      periodId: operationalPeriod.id,
+      division: { isActive: true },
+    };
     if (session.user.role !== "ADMIN" && session.user.divisionId) {
       where.divisionId = session.user.divisionId;
     }

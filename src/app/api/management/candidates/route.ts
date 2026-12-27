@@ -17,6 +17,7 @@ import {
   requireManagementRole,
   resolveSidafaStudent,
 } from "@/server/management";
+import { getKepengurusanTargetPeriod } from "@/server/period-context";
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,10 +36,9 @@ export async function GET(request: NextRequest) {
           where: { id: periodIdParam },
           select: { id: true },
         })
-      : await prisma.managementPeriod.findFirst({
-          where: { isActive: true },
-          select: { id: true },
-        });
+      : await getKepengurusanTargetPeriod().then((p) =>
+          p ? { id: p.id } : null
+        );
 
     if (!period) {
       return NextResponse.json(
@@ -135,7 +135,9 @@ export async function POST(request: NextRequest) {
       const targetPeriod =
         isAdmin && periodId
           ? await tx.managementPeriod.findUnique({ where: { id: periodId } })
-          : await tx.managementPeriod.findFirst({ where: { isActive: true } });
+          : await getKepengurusanTargetPeriod().then((p) =>
+              p ? tx.managementPeriod.findUnique({ where: { id: p.id } }) : null
+            );
 
       if (!targetPeriod) {
         throw new ManagementError(

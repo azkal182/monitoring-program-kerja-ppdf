@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import {
   CandidateStatus,
   LegacyOfficerFollowUpStatus,
+  ManagementPeriodStatus,
 } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
@@ -249,54 +250,107 @@ export async function getLegacyOfficersOverview(filters?: {
   oldUnit?: string;
   search?: string;
 }): Promise<LegacyOfficersOverview> {
-  const [activePeriod, previousPeriod] = await Promise.all([
-    prisma.managementPeriod.findFirst({
-      where: { isActive: true },
-      include: {
-        cabinets: {
-          select: {
-            id: true,
-            name: true,
-            hasMembers: true,
-            memberQuota: true,
-            headIdSantri: true,
-            headNis: true,
-            order: true,
+  const [preparingPeriod, operationalPeriod, latestArchivedPeriod] =
+    await Promise.all([
+      prisma.managementPeriod.findFirst({
+        where: {
+          status: {
+            in: [
+              ManagementPeriodStatus.CONSOLIDATION,
+              ManagementPeriodStatus.PLANNING,
+            ],
           },
-          orderBy: [{ order: "asc" }, { name: "asc" }],
         },
-        candidates: {
-          include: {
-            cabinet: {
-              select: {
-                id: true,
-                name: true,
+        include: {
+          cabinets: {
+            select: {
+              id: true,
+              name: true,
+              hasMembers: true,
+              memberQuota: true,
+              headIdSantri: true,
+              headNis: true,
+              order: true,
+            },
+            orderBy: [{ order: "asc" }, { name: "asc" }],
+          },
+          candidates: {
+            include: {
+              cabinet: {
+                select: {
+                  id: true,
+                  name: true,
+                },
               },
             },
+            orderBy: [{ createdAt: "asc" }],
           },
-          orderBy: [{ createdAt: "asc" }],
         },
-      },
-    }),
-    prisma.managementPeriod.findFirst({
-      where: { isActive: false },
-      orderBy: [{ ratifiedAt: "desc" }, { createdAt: "desc" }],
-      include: {
-        candidates: {
-          where: { status: CandidateStatus.APPROVED },
-          include: {
-            cabinet: {
-              select: {
-                id: true,
-                name: true,
+      }),
+      prisma.managementPeriod.findFirst({
+        where: { status: ManagementPeriodStatus.OPERATIONAL },
+        include: {
+          cabinets: {
+            select: {
+              id: true,
+              name: true,
+              hasMembers: true,
+              memberQuota: true,
+              headIdSantri: true,
+              headNis: true,
+              order: true,
+            },
+            orderBy: [{ order: "asc" }, { name: "asc" }],
+          },
+          candidates: {
+            include: {
+              cabinet: {
+                select: {
+                  id: true,
+                  name: true,
+                },
               },
             },
+            orderBy: [{ createdAt: "asc" }],
           },
-          orderBy: [{ cabinet: { order: "asc" } }, { nama: "asc" }],
         },
-      },
-    }),
-  ]);
+      }),
+      prisma.managementPeriod.findFirst({
+        where: { status: ManagementPeriodStatus.ARCHIVED },
+        orderBy: [{ operationalStartedAt: "desc" }, { createdAt: "desc" }],
+        include: {
+          candidates: {
+            where: { status: CandidateStatus.APPROVED },
+            include: {
+              cabinet: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+            orderBy: [{ cabinet: { order: "asc" } }, { nama: "asc" }],
+          },
+        },
+      }),
+    ]);
+
+  // Target period for candidate matching: preparing (CONSOLIDATION/PLANNING) if present, else OPERATIONAL
+  const activePeriod = preparingPeriod ?? operationalPeriod;
+
+  // Previous period for comparison:
+  // If a new period is preparing while an operational period is running -> compare against the operational period!
+  // Otherwise -> compare against the latest archived period (if any).
+  const previousPeriod =
+    preparingPeriod && operationalPeriod
+      ? {
+          id: operationalPeriod.id,
+          name: operationalPeriod.name,
+          candidates: operationalPeriod.candidates.filter(
+            (c) => c.status === CandidateStatus.APPROVED
+          ),
+        }
+      : latestArchivedPeriod;
 
   const source: LegacyOfficerSource = previousPeriod
     ? "PREVIOUS_PERIOD"

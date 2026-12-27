@@ -8,6 +8,10 @@ import {
   startOfJakartaMonthUtc,
 } from "@/lib/timezone";
 import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
+import {
+  getOperationalPeriod,
+  requireOperationalPeriod,
+} from "@/server/period-context";
 
 const MONTH_PARAM_REGEX = /^\d{4}-\d{2}$/;
 
@@ -35,8 +39,19 @@ export async function GET(request: NextRequest) {
     const monthStart = startOfJakartaMonthUtc(targetDate);
     const monthEnd = endOfJakartaMonthUtc(targetDate);
 
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      if (pagination.isPaginated) {
+        return NextResponse.json(
+          buildPaginatedResponse([], 0, pagination.page, pagination.pageSize)
+        );
+      }
+      return NextResponse.json([]);
+    }
+
     const isAdmin = session.user.role === "ADMIN";
     const where: Prisma.DeadlineWhereInput = {
+      periodId: operationalPeriod.id,
       dueDate: { gte: monthStart, lte: monthEnd },
       ...(isAdmin && divisionParam ? { divisionId: divisionParam } : {}),
       ...(statusParam === "completed"
@@ -119,6 +134,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const opCheck = await requireOperationalPeriod();
+    if (opCheck.error) return opCheck.error;
+
     const body = await request.json();
     const parsed = deadlineSchema.safeParse(body);
 
@@ -152,6 +170,7 @@ export async function POST(request: NextRequest) {
         dueDate: new Date(`${parsed.data.dueDate}T12:00:00Z`),
         divisionId,
         customDivision: parsed.data.customDivision ?? null,
+        periodId: opCheck.period.id,
       },
       include: { division: { select: { id: true, name: true } } },
     });

@@ -29,6 +29,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
+import { OperationalGate } from "@/components/dashboard/operational-gate";
 
 export default function FieldLayout({
   children,
@@ -176,7 +177,9 @@ export default function FieldLayout({
       </header>
 
       <main className="flex-1">
-        <div className="mx-auto w-full max-w-lg px-4 py-4 pb-8">{children}</div>
+        <div className="mx-auto w-full max-w-lg px-4 py-4 pb-8">
+          <OperationalGate area="field">{children}</OperationalGate>
+        </div>
       </main>
     </div>
   );

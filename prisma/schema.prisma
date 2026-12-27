@@ -58,6 +58,13 @@ enum LegacyOfficerFollowUpStatus {
     TIDAK_LANJUT
 }
 
+enum ManagementPeriodStatus {
+    CONSOLIDATION
+    PLANNING
+    OPERATIONAL
+    ARCHIVED
+}
+
 model User {
     id                String             @id @default(cuid())
     name              String
@@ -99,19 +106,22 @@ model Division {
 }
 
 model Deadline {
-    id             String    @id @default(cuid())
+    id             String            @id @default(cuid())
     title          String
     description    String?
-    dueDate        DateTime  @db.Date
-    completed      Boolean?  @default(false)
+    dueDate        DateTime          @db.Date
+    completed      Boolean?          @default(false)
     divisionId     String?
-    division       Division? @relation(fields: [divisionId], references: [id], onDelete: SetNull)
+    division       Division?         @relation(fields: [divisionId], references: [id], onDelete: SetNull)
     customDivision String?
-    createdAt      DateTime  @default(now())
-    updatedAt      DateTime  @updatedAt
+    periodId       String?
+    period         ManagementPeriod? @relation(fields: [periodId], references: [id], onDelete: SetNull)
+    createdAt      DateTime          @default(now())
+    updatedAt      DateTime          @updatedAt
 
     @@index([dueDate])
     @@index([divisionId])
+    @@index([periodId])
 }
 
 model Program {
@@ -128,12 +138,15 @@ model Program {
     isActive          Boolean                @default(true)
     divisionId        String
     division          Division               @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+    periodId          String?
+    period            ManagementPeriod?      @relation(fields: [periodId], references: [id], onDelete: SetNull)
     schedules         ScheduleInstance[]
     createdAt         DateTime               @default(now())
     updatedAt         DateTime               @updatedAt
 
     @@index([divisionId])
     @@index([isActive])
+    @@index([periodId])
 }
 
 model ScheduleInstance {
@@ -219,15 +232,18 @@ model PushSubscription {
 }
 
 model Quarter {
-    id        String   @id @default(cuid())
-    name      String   @unique
-    active    Boolean  @default(true)
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+    id        String            @id @default(cuid())
+    name      String            @unique
+    active    Boolean           @default(true)
+    periodId  String?
+    period    ManagementPeriod? @relation(fields: [periodId], references: [id], onDelete: SetNull)
+    createdAt DateTime          @default(now())
+    updatedAt DateTime          @updatedAt
 
     agendas Agenda[]
 
     @@index([name])
+    @@index([periodId])
 }
 
 model Agenda {
@@ -243,29 +259,35 @@ model Agenda {
 }
 
 model ManagementPeriod {
-    id                 String                   @id @default(cuid())
-    name               String                   @unique
-    description        String?
-    isActive           Boolean                  @default(true)
-    isSubmissionLocked Boolean                  @default(false)
-    isRatified         Boolean                  @default(false)
-    ratifiedAt         DateTime?
-    ratifiedById       String?
-    ratifiedBy         User?                    @relation("PeriodRatifiedBy", fields: [ratifiedById], references: [id], onDelete: SetNull)
-    ratificationNote   String?
-    leaderIdSantri     String?
-    leaderNis          String?
-    leaderName         String?
-    leaderAddress      String?
-    leaderSidafaStatus String?
-    leaderBoyong       Boolean?
-    cabinets           PeriodCabinet[]
-    candidates         ConsolidationCandidate[]
-    officerHistory     PeriodOfficerHistory[]
-    createdAt          DateTime                 @default(now())
-    updatedAt          DateTime                 @updatedAt
+    id                   String                   @id @default(cuid())
+    name                 String                   @unique
+    description          String?
+    isActive             Boolean                  @default(true)
+    status               ManagementPeriodStatus   @default(CONSOLIDATION)
+    operationalStartedAt DateTime?
+    isSubmissionLocked   Boolean                  @default(false)
+    isRatified           Boolean                  @default(false)
+    ratifiedAt           DateTime?
+    ratifiedById         String?
+    ratifiedBy           User?                    @relation("PeriodRatifiedBy", fields: [ratifiedById], references: [id], onDelete: SetNull)
+    ratificationNote     String?
+    leaderIdSantri       String?
+    leaderNis            String?
+    leaderName           String?
+    leaderAddress        String?
+    leaderSidafaStatus   String?
+    leaderBoyong         Boolean?
+    cabinets             PeriodCabinet[]
+    candidates           ConsolidationCandidate[]
+    officerHistory       PeriodOfficerHistory[]
+    programs             Program[]
+    deadlines            Deadline[]
+    quarters             Quarter[]
+    createdAt            DateTime                 @default(now())
+    updatedAt            DateTime                 @updatedAt
 
     @@index([isActive])
+    @@index([status])
 }
 
 model PeriodCabinet {

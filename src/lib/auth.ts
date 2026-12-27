@@ -63,6 +63,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
+        // Non-admin users whose division is deactivated (unused in current period) cannot log in
+        if (user.role !== "ADMIN" && user.division && !user.division.isActive) {
+          return null;
+        }
+
         const isValid = await compare(password, user.password);
         if (!isValid) {
           return null;

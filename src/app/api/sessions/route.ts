@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { sessionStartSchema } from "@/lib/validations/session";
 import { parsePagination } from "@/lib/pagination";
 import { APP_TIME_ZONE } from "@/lib/timezone";
+import { requireOperationalPeriod } from "@/server/period-context";
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +13,9 @@ export async function GET(request: NextRequest) {
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const opCheck = await requireOperationalPeriod();
+    if (opCheck.error) return opCheck.error;
 
     const { searchParams } = new URL(request.url);
     const scheduleId = searchParams.get("scheduleId");
@@ -64,6 +68,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const opCheck = await requireOperationalPeriod();
+    if (opCheck.error) return opCheck.error;
+
     const body = await request.json();
     const parsed = sessionStartSchema.safeParse(body);
 
@@ -86,6 +93,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Jadwal tidak ditemukan" },
         { status: 404 },
+      );
+    }
+
+    if (scheduleInstance.program.periodId !== opCheck.period.id) {
+      return NextResponse.json(
+        {
+          error:
+            "Jadwal ini bukan milik periode operasional yang sedang berjalan.",
+        },
+        { status: 403 },
       );
     }
 

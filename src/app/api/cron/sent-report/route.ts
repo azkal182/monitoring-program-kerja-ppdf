@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { getJakartaDateKey, startOfJakartaDayUtc } from "@/lib/timezone";
+import { getOperationalPeriod } from "@/server/period-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -125,14 +126,21 @@ function calcRate(done: number, issue: number, total: number): number {
 async function computeDailyStats({
   dayStart,
   divisionId,
+  periodId,
 }: {
   dayStart: Date;
   divisionId: string | null;
+  periodId: string;
 }): Promise<DailyMonitoringStats> {
-  const divisionFilter = divisionId ? { program: { divisionId } } : {};
-
   const schedules = await prisma.scheduleInstance.findMany({
-    where: { date: dayStart, ...divisionFilter },
+    where: {
+      date: dayStart,
+      program: {
+        periodId,
+        division: { isActive: true },
+        ...(divisionId ? { divisionId } : {}),
+      },
+    },
     select: {
       id: true,
       date: true,
@@ -305,6 +313,15 @@ async function sendWhatsappMessage(message: string) {
 // === Route ===
 export async function GET(request: NextRequest) {
   try {
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        message: "Skipped: belum ada periode operasional aktif",
+      });
+    }
+
     const { searchParams } = new URL(request.url);
     const dateParam = searchParams.get("date"); // YYYY-MM-DD
 
@@ -324,10 +341,15 @@ export async function GET(request: NextRequest) {
     const divisionId: string | null = null;
 
     const dateKey = getJakartaDateKey(dayStart);
-    const cacheKey = `daily:${dateKey}:${divisionId ?? "all"}`;
+    const cacheKey = `daily:${operationalPeriod.id}:${dateKey}:${divisionId ?? "all"}`;
 
     const getStats = unstable_cache(
-      () => computeDailyStats({ dayStart, divisionId }),
+      () =>
+        computeDailyStats({
+          dayStart,
+          divisionId,
+          periodId: operationalPeriod.id,
+        }),
       ["monitoring-daily", cacheKey],
       { revalidate: 60 },
     );

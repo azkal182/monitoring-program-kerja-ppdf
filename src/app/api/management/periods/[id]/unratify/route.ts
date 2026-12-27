@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Role } from "@/generated/prisma/enums";
+import { ManagementPeriodStatus, Role } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import {
   handleManagementError,
@@ -26,9 +26,15 @@ export async function POST(
       return NextResponse.json(period);
     }
 
+    const nextStatus =
+      period.status === ManagementPeriodStatus.PLANNING
+        ? ManagementPeriodStatus.CONSOLIDATION
+        : period.status;
+
     const updated = await prisma.managementPeriod.update({
       where: { id },
       data: {
+        status: nextStatus,
         isRatified: false,
         // Keep isSubmissionLocked = true so coordinators cannot mutate while Admin revises
       },

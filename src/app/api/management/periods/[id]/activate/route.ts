@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Role } from "@/generated/prisma/enums";
+import { ManagementPeriodStatus, Role } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import {
   handleManagementError,
@@ -18,23 +18,62 @@ export async function POST(
     const { id } = await params;
 
     const activated = await prisma.$transaction(async (tx) => {
-      const target = await tx.managementPeriod.findUnique({ where: { id } });
+      const target = await tx.managementPeriod.findUnique({
+        where: { id },
+        include: {
+          cabinets: { select: { divisionId: true } },
+        },
+      });
       if (!target) {
         throw new ManagementError("Periode tidak ditemukan", 404);
       }
 
-      if (target.isActive) {
+      if (target.status === ManagementPeriodStatus.OPERATIONAL) {
         return target;
       }
 
+      if (!target.isRatified) {
+        throw new ManagementError(
+          "Periode harus disahkan terlebih dahulu sebelum dijadikan operasional.",
+          409
+        );
+      }
+
       await tx.managementPeriod.updateMany({
-        where: { isActive: true },
+        where: {
+          status: ManagementPeriodStatus.OPERATIONAL,
+          id: { not: id },
+        },
+        data: {
+          status: ManagementPeriodStatus.ARCHIVED,
+          isActive: false,
+        },
+      });
+
+      const activeDivisionIds = target.cabinets.map((c) => c.divisionId);
+      if (activeDivisionIds.length > 0) {
+        await tx.division.updateMany({
+          where: { id: { in: activeDivisionIds } },
+          data: { isActive: true },
+        });
+      }
+      await tx.division.updateMany({
+        where: {
+          ...(activeDivisionIds.length > 0
+            ? { id: { notIn: activeDivisionIds } }
+            : {}),
+          isActive: true,
+        },
         data: { isActive: false },
       });
 
       return tx.managementPeriod.update({
         where: { id },
-        data: { isActive: true },
+        data: {
+          status: ManagementPeriodStatus.OPERATIONAL,
+          isActive: true,
+          operationalStartedAt: target.operationalStartedAt ?? new Date(),
+        },
       });
     });
 

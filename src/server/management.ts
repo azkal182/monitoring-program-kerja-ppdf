@@ -369,6 +369,11 @@ export async function getPeriodStructureWithConflicts(
   const period = await prisma.managementPeriod.findUnique({
     where: { id: periodId },
     include: {
+      _count: {
+        select: {
+          programs: true,
+        },
+      },
       ratifiedBy: {
         select: {
           id: true,
@@ -596,11 +601,14 @@ export async function getPeriodStructureWithConflicts(
     name: period.name,
     description: period.description,
     isActive: period.isActive,
+    status: period.status,
+    operationalStartedAt: period.operationalStartedAt,
     isSubmissionLocked: period.isSubmissionLocked,
     isRatified: period.isRatified,
     ratifiedAt: period.ratifiedAt,
     ratifiedBy: period.ratifiedBy,
     ratificationNote: period.ratificationNote,
+    programCount: period._count.programs,
     leader: period.leaderIdSantri
       ? {
           idSantri: period.leaderIdSantri,

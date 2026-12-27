@@ -23,6 +23,8 @@ import {
   Search,
   FileSpreadsheet,
   Download,
+  Rocket,
+  ClipboardList,
 } from "lucide-react";
 
 import {
@@ -36,6 +38,7 @@ import {
   type OfficerPositionType,
   type PeriodCabinetDetail,
 } from "@/hooks/use-management";
+import { useStartOperationalPeriod } from "@/hooks/use-period-state";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { formatInJakarta } from "@/lib/timezone";
 import { PageContent } from "@/components/dashboard/page-content";
@@ -158,6 +161,7 @@ export default function KepengurusanPage() {
   const activatePeriodMutation = useActivateManagementPeriod();
   const unratifyPeriodMutation = useUnratifyPeriod();
   const midtermJoinMutation = useMidtermJoin();
+  const startOperationalMutation = useStartOperationalPeriod();
 
   const [createPeriodOpen, setCreatePeriodOpen] = useState(false);
   const [cabinetDialogOpen, setCabinetDialogOpen] = useState(false);
@@ -333,6 +337,38 @@ export default function KepengurusanPage() {
     }
   }
 
+  async function handleStartOperational() {
+    if (!detail) return;
+    const progCount = detail.programCount ?? 0;
+    const confirmed = await confirm({
+      title: `Mulai operasional periode "${detail.name}"?`,
+      description:
+        progCount === 0
+          ? "Periode ini belum memiliki Program Kerja. Anda tetap bisa memulai operasional sekarang dan mengisi Program Kerja setelahnya. Periode operasional sebelumnya (jika ada) akan diarsipkan, dan departemen yang tidak dipakai di periode ini akan otomatis dinonaktifkan."
+          : `Terdapat ${progCount} Program Kerja yang siap dijalankan. Seluruh modul operasional (Jadwal, Field App, Monitoring, Deadline, Agenda, Cron) akan aktif untuk periode ini, periode operasional sebelumnya (jika ada) akan diarsipkan, dan departemen yang tidak terdaftar di periode ini akan otomatis dinonaktifkan.`,
+      confirmLabel: "Ya, Mulai Operasional",
+      variant: "success",
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await startOperationalMutation.mutateAsync(detail.id);
+      toast.success(
+        `Operasional "${detail.name}" resmi dimulai!${
+          res.deactivatedDivisionsCount > 0
+            ? ` (${res.deactivatedDivisionsCount} departemen lama dinonaktifkan)`
+            : ""
+        }`
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Gagal memulai operasional periode"
+      );
+    }
+  }
+
   if (periodsLoading) {
     return <LoadingState label="Memuat data kepengurusan..." />;
   }
@@ -435,9 +471,22 @@ export default function KepengurusanPage() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-xl font-semibold">{detail.name}</h2>
-                  {detail.isActive ? (
+                  {detail.status === "OPERATIONAL" ? (
                     <Badge className="bg-emerald-600 hover:bg-emerald-600">
-                      Periode Aktif
+                      <Rocket className="mr-1 h-3 w-3" />
+                      Operasional Aktif
+                    </Badge>
+                  ) : detail.status === "PLANNING" ? (
+                    <Badge className="bg-sky-600 hover:bg-sky-600">
+                      <ClipboardList className="mr-1 h-3 w-3" />
+                      Masa Raker ({detail.programCount ?? 0} Program)
+                    </Badge>
+                  ) : detail.status === "CONSOLIDATION" ? (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-300 text-amber-700 dark:text-amber-300"
+                    >
+                      Masa Konsolidasi
                     </Badge>
                   ) : (
                     <Badge variant="secondary">
@@ -445,19 +494,15 @@ export default function KepengurusanPage() {
                       Arsip (Nonaktif)
                     </Badge>
                   )}
-                  {detail.isRatified ? (
-                    <Badge className="bg-emerald-600 hover:bg-emerald-600">
-                      <ShieldCheck className="mr-1 h-3 w-3" />
-                      Resmi & Disahkan
-                    </Badge>
-                  ) : detail.isActive ? (
+                  {detail.isRatified && (
                     <Badge
                       variant="outline"
-                      className="border-amber-300 text-amber-700 dark:text-amber-300"
+                      className="border-emerald-300 text-emerald-700 dark:text-emerald-300"
                     >
-                      Dalam Konsolidasi (Belum Disahkan)
+                      <ShieldCheck className="mr-1 h-3 w-3" />
+                      Pengurus Disahkan
                     </Badge>
-                  ) : null}
+                  )}
                   {detail.isSubmissionLocked &&
                     detail.isActive &&
                     !detail.isRatified && (
@@ -529,6 +574,25 @@ export default function KepengurusanPage() {
                   >
                     <ShieldCheck className="mr-2 h-4 w-4" />
                     Sahkan Hasil
+                  </Button>
+                )}
+                {detail.status === "PLANNING" && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/dashboard/programs">
+                      <ClipboardList className="mr-2 h-4 w-4" />
+                      Program Kerja ({detail.programCount ?? 0})
+                    </Link>
+                  </Button>
+                )}
+                {isAdmin && detail.status === "PLANNING" && (
+                  <Button
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700"
+                    onClick={handleStartOperational}
+                    disabled={startOperationalMutation.isPending}
+                  >
+                    <Rocket className="mr-2 h-4 w-4" />
+                    Mulai Operasional
                   </Button>
                 )}
                 {isAdmin && detail.isActive && detail.isRatified && (

@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getJakartaDateKey, startOfJakartaDayUtc } from "@/lib/timezone";
 import { assertCronAuth } from "@/lib/cron";
 import { notifyCronSuccess, notifyCronFailure } from "@/lib/telegram";
+import { getOperationalPeriod } from "@/server/period-context";
 
 // This endpoint should be called daily at 23:30 Asia/Jakarta.
 // Note: Vercel cron uses UTC, so 23:30 WIB is 16:30 UTC.
@@ -11,6 +12,16 @@ export async function GET(request: NextRequest) {
   try {
     const unauthorized = assertCronAuth(request);
     if (unauthorized) return unauthorized;
+
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        message: "Skipped: belum ada periode operasional aktif",
+        count: 0,
+      });
+    }
 
     const { searchParams } = new URL(request.url);
     const customDate = searchParams.get("date");
@@ -31,10 +42,14 @@ export async function GET(request: NextRequest) {
     }
     const jakartaDateKey = getJakartaDateKey(dateOnly);
 
-    // Find all schedules for today without any submitted session
+    // Find all schedules for today without any submitted session (operational period only)
     const schedulesWithoutSession = await prisma.scheduleInstance.findMany({
       where: {
         date: dateOnly,
+        program: {
+          periodId: operationalPeriod.id,
+          division: { isActive: true },
+        },
         sessions: {
           none: {
             status: {

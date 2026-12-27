@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Role } from "@/generated/prisma/enums";
+import { ManagementPeriodStatus, Role } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { createPeriodSchema } from "@/lib/validations/management";
 import {
@@ -22,6 +22,7 @@ export async function GET() {
           select: {
             cabinets: true,
             candidates: true,
+            programs: true,
           },
         },
       },
@@ -43,6 +44,8 @@ export async function GET() {
       name: period.name,
       description: period.description,
       isActive: period.isActive,
+      status: period.status,
+      operationalStartedAt: period.operationalStartedAt,
       isSubmissionLocked: period.isSubmissionLocked,
       isRatified: period.isRatified,
       ratifiedAt: period.ratifiedAt,
@@ -57,6 +60,7 @@ export async function GET() {
         : null,
       cabinetCount: period._count.cabinets,
       candidateCount: period._count.candidates,
+      programCount: period._count.programs,
       approvedMemberCount: approvedMap.get(period.id) ?? 0,
       createdAt: period.createdAt,
       updatedAt: period.updatedAt,
@@ -97,6 +101,28 @@ export async function POST(request: NextRequest) {
         throw new ManagementError("Nama periode sudah digunakan", 400);
       }
 
+      const existingPreparing = await tx.managementPeriod.findFirst({
+        where: {
+          status: {
+            in: [
+              ManagementPeriodStatus.CONSOLIDATION,
+              ManagementPeriodStatus.PLANNING,
+            ],
+          },
+        },
+        select: { id: true, name: true, status: true },
+      });
+      if (existingPreparing) {
+        throw new ManagementError(
+          `Periode "${existingPreparing.name}" masih dalam tahap persiapan (${
+            existingPreparing.status === ManagementPeriodStatus.CONSOLIDATION
+              ? "Konsolidasi"
+              : "Raker / Program Kerja"
+          }). Selesaikan hingga Mulai Operasional terlebih dahulu sebelum membuat periode baru.`,
+          409
+        );
+      }
+
       let cabinetRows: {
         divisionId: string;
         name: string;
@@ -123,18 +149,26 @@ export async function POST(request: NextRequest) {
             order: index,
           }));
       } else if (copyCabinetsFromActive) {
-        const currentActive = await tx.managementPeriod.findFirst({
-          where: { isActive: true },
+        const sourcePeriod = await tx.managementPeriod.findFirst({
+          where: {
+            status: {
+              in: [
+                ManagementPeriodStatus.OPERATIONAL,
+                ManagementPeriodStatus.ARCHIVED,
+              ],
+            },
+          },
           include: {
             cabinets: {
               include: { division: { select: { id: true, name: true, isActive: true } } },
               orderBy: [{ order: "asc" }, { name: "asc" }],
             },
           },
+          orderBy: [{ operationalStartedAt: "desc" }, { createdAt: "desc" }],
         });
 
-        if (currentActive && currentActive.cabinets.length > 0) {
-          cabinetRows = currentActive.cabinets
+        if (sourcePeriod && sourcePeriod.cabinets.length > 0) {
+          cabinetRows = sourcePeriod.cabinets
             .filter((c) => c.division.isActive)
             .map((c, index) => ({
               divisionId: c.divisionId,
@@ -158,17 +192,13 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Deactivate previous active period(s) first so single-active partial unique index stays valid
-      await tx.managementPeriod.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
-
+      // Create new period in CONSOLIDATION status without interrupting any currently OPERATIONAL period
       return tx.managementPeriod.create({
         data: {
           name,
           description: description || null,
           isActive: true,
+          status: ManagementPeriodStatus.CONSOLIDATION,
           ...(cabinetRows.length > 0
             ? {
                 cabinets: {

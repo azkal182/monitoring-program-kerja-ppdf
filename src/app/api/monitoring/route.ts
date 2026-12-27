@@ -5,6 +5,7 @@ import {
   computeMonitoringStats,
   resolveMonthlyMonitoringRange,
 } from "@/lib/monitoring-stats";
+import { getOperationalPeriod } from "@/server/period-context";
 
 export type { MonitoringStats } from "@/lib/monitoring-stats";
 
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const monthParam = searchParams.get("month");
+    const periodIdParam = searchParams.get("periodId");
     const {
       monthStart,
       monthEnd,
@@ -25,9 +27,15 @@ export async function GET(request: NextRequest) {
       monthKey,
     } = resolveMonthlyMonitoringRange(monthParam);
 
+    const operationalPeriod = await getOperationalPeriod();
+    const targetPeriodId =
+      session.user.role === "ADMIN" && periodIdParam
+        ? periodIdParam
+        : (operationalPeriod?.id ?? null);
+
     const divisionId =
       session.user.role === "ADMIN" ? null : session.user.divisionId!;
-    const cacheKey = `${monthKey}:${divisionId ?? "all"}`;
+    const cacheKey = `${targetPeriodId ?? "none"}:${monthKey}:${divisionId ?? "all"}`;
 
     const getStats = unstable_cache(
       () =>
@@ -37,6 +45,7 @@ export async function GET(request: NextRequest) {
           monthStartJakarta,
           monthEndJakarta,
           divisionId,
+          periodId: targetPeriodId,
         }),
       ["monitoring", cacheKey],
       { revalidate: 300 }

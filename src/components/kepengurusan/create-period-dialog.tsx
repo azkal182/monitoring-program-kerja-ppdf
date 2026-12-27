@@ -144,8 +144,10 @@ export function CreatePeriodDialog({
             <Alert>
               <AlertCircle className="h-4 w-4" />
               <AlertDescription className="text-xs">
-                Periode baru ini akan <strong>langsung aktif</strong>, dan
-                periode aktif sebelumnya otomatis menjadi nonaktif (arsip).
+                Periode baru dimulai pada tahap <strong>Konsolidasi</strong>.
+                Jika saat ini ada periode yang sedang operasional, operasional
+                periode lama tetap berjalan hingga periode baru disahkan dan
+                resmi dimulai operasionalnya.
               </AlertDescription>
             </Alert>
           )}

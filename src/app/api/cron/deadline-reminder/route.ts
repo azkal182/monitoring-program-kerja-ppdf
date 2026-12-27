@@ -10,11 +10,21 @@ import {
   startOfJakartaDayUtc,
 } from "@/lib/timezone";
 import { sendTelegramNotification, notifyCronFailure } from "@/lib/telegram";
+import { getOperationalPeriod } from "@/server/period-context";
 
 export async function GET(request: NextRequest) {
   try {
     const unauthorized = assertCronAuth(request);
     if (unauthorized) return unauthorized;
+
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        message: "Skipped: belum ada periode operasional aktif",
+      });
+    }
 
     const todayKey = getJakartaDateKey(new Date());
     const baseDate = new Date(`${todayKey}T12:00:00Z`);
@@ -25,6 +35,7 @@ export async function GET(request: NextRequest) {
 
     const deadlines = await prisma.deadline.findMany({
       where: {
+        periodId: operationalPeriod.id,
         dueDate: {
           gte: startDate,
           lte: endDate,

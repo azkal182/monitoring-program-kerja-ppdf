@@ -7,6 +7,7 @@ import {
 } from "@/lib/timezone";
 import { assertCronAuth } from "@/lib/cron";
 import { notifyCronSuccess, notifyCronFailure } from "@/lib/telegram";
+import { getOperationalPeriod } from "@/server/period-context";
 
 // This endpoint should be called daily at 00:30 Asia/Jakarta.
 // Note: Vercel cron uses UTC, so 00:30 WIB is 17:30 UTC (previous day).
@@ -14,6 +15,16 @@ export async function GET(request: NextRequest) {
   try {
     const unauthorized = assertCronAuth(request);
     if (unauthorized) return unauthorized;
+
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        message: "Skipped: belum ada periode operasional aktif",
+        count: 0,
+      });
+    }
 
     const { searchParams } = new URL(request.url);
     const dateParam = searchParams.get("date");

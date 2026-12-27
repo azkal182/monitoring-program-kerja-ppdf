@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { getJakartaDateKey, startOfJakartaDayUtc } from "@/lib/timezone";
+import { getOperationalPeriod } from "@/server/period-context";
 
 export interface DailyMonitoringStats {
   date: string;
@@ -41,16 +42,34 @@ export interface DailyMonitoringStats {
 async function computeDailyStats({
   dayStart,
   divisionId,
+  periodId,
 }: {
   dayStart: Date;
   divisionId: string | null;
+  periodId: string | null;
 }): Promise<DailyMonitoringStats> {
-  const divisionFilter = divisionId ? { program: { divisionId } } : {};
+  if (!periodId) {
+    return {
+      date: getJakartaDateKey(dayStart),
+      overview: {
+        totalSchedules: 0,
+        completed: 0,
+        completedWithIssue: 0,
+        notExecuted: 0,
+        pending: 0,
+        completionRate: 0,
+      },
+      byDivision: [],
+    };
+  }
 
   const schedules = await prisma.scheduleInstance.findMany({
     where: {
       date: dayStart,
-      ...divisionFilter,
+      program: {
+        periodId,
+        ...(divisionId ? { divisionId } : {}),
+      },
     },
     select: {
       id: true,
@@ -240,17 +259,21 @@ export async function GET(request: NextRequest) {
 
     const dayStart = startOfJakartaDayUtc(targetDate);
 
+    const operationalPeriod = await getOperationalPeriod();
+    const periodId = operationalPeriod?.id ?? null;
+
     const divisionId =
       session.user.role === "ADMIN" ? null : session.user.divisionId!;
 
     const dateKey = getJakartaDateKey(dayStart);
-    const cacheKey = `daily:${dateKey}:${divisionId ?? "all"}`;
+    const cacheKey = `daily:${periodId ?? "none"}:${dateKey}:${divisionId ?? "all"}`;
 
     const getStats = unstable_cache(
       () =>
         computeDailyStats({
           dayStart,
           divisionId,
+          periodId,
         }),
       ["monitoring-daily", cacheKey],
       { revalidate: 60 }, // Cache for 1 minute (more frequent than monthly)

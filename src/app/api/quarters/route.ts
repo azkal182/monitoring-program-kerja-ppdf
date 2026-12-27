@@ -1,9 +1,18 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import {
+  getOperationalPeriod,
+  requireOperationalPeriod,
+} from "@/server/period-context";
 
 export async function GET() {
+  const operationalPeriod = await getOperationalPeriod();
+  if (!operationalPeriod) {
+    return NextResponse.json([]);
+  }
   const periods = await prisma.quarter.findMany({
+    where: { periodId: operationalPeriod.id },
     orderBy: { createdAt: "desc" },
   });
   return NextResponse.json(periods);
@@ -15,6 +24,9 @@ export async function POST(request: Request) {
     if (!session?.user || session.user.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const opCheck = await requireOperationalPeriod();
+    if (opCheck.error) return opCheck.error;
 
     const body = await request.json();
     const { name, period } = body;
@@ -47,7 +59,10 @@ export async function POST(request: Request) {
     }
 
     const newPeriod = await prisma.quarter.create({
-      data: { name: formated },
+      data: {
+        name: formated,
+        periodId: opCheck.period.id,
+      },
     });
 
     return NextResponse.json(newPeriod, { status: 201 });

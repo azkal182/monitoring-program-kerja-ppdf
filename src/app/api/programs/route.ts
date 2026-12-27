@@ -5,6 +5,7 @@ import { Prisma, ScheduleType } from "@/generated/prisma/client";
 import { programSchema } from "@/lib/validations/program";
 import { startOfJakartaDayUtc } from "@/lib/timezone";
 import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
+import { getSystemPeriodState } from "@/server/period-context";
 
 const VALID_SCHEDULE_TYPES = new Set<string>(Object.values(ScheduleType));
 
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const divisionId = searchParams.get("divisionId");
+    const periodIdParam = searchParams.get("periodId");
     const isActive = searchParams.get("isActive");
     const scheduleTypesStr = searchParams.get("scheduleTypes");
     const scheduleTypes = scheduleTypesStr
@@ -26,11 +28,29 @@ export async function GET(request: NextRequest) {
       : null;
     const pagination = parsePagination(searchParams);
 
+    const periodState = await getSystemPeriodState();
+    const defaultPeriodId =
+      periodState.operationalPeriod?.id ??
+      (periodState.preparingPeriod?.status === "PLANNING"
+        ? periodState.preparingPeriod.id
+        : null);
+    const targetPeriodId = periodIdParam || defaultPeriodId;
+
+    if (!targetPeriodId) {
+      if (pagination.isPaginated) {
+        return NextResponse.json(
+          buildPaginatedResponse([], 0, pagination.page, pagination.pageSize)
+        );
+      }
+      return NextResponse.json([]);
+    }
+
     // Non-admin users can only see their division's programs
     const userDivisionId =
       session.user.role !== "ADMIN" ? session.user.divisionId : null;
 
     const where: Prisma.ProgramWhereInput = {
+      periodId: targetPeriodId,
       ...(divisionId && { divisionId }),
       ...(userDivisionId && { divisionId: userDivisionId }),
       ...(isActive !== null && { isActive: isActive === "true" }),
@@ -134,6 +154,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const periodState = await getSystemPeriodState();
+    const requestedPeriodId =
+      typeof body?.periodId === "string" && body.periodId.trim()
+        ? body.periodId.trim()
+        : null;
+
+    const editablePeriod = requestedPeriodId
+      ? periodState.programEditablePeriods.find(
+          (p) => p.id === requestedPeriodId
+        )
+      : (periodState.operationalPeriod ??
+        (periodState.preparingPeriod?.status === "PLANNING"
+          ? periodState.preparingPeriod
+          : null));
+
+    if (!editablePeriod) {
+      return NextResponse.json(
+        {
+          error:
+            periodState.programLockReason ||
+            "Program kerja hanya dapat ditambahkan pada periode Raker (PLANNING) atau Operasional.",
+          code: "PROGRAM_LOCKED",
+        },
+        { status: 423 }
+      );
+    }
+
     if (
       session.user.role === "KOORDINATOR" &&
       (!session.user.divisionId || parsed.data.divisionId !== session.user.divisionId)
@@ -147,6 +194,7 @@ export async function POST(request: NextRequest) {
     const program = await prisma.program.create({
       data: {
         ...parsed.data,
+        periodId: editablePeriod.id,
         customDates: parsed.data.customDates.map((date) =>
           startOfJakartaDayUtc(date)
         ),

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CandidateStatus, Role } from "@/generated/prisma/enums";
+import {
+  CandidateStatus,
+  ManagementPeriodStatus,
+  Role,
+} from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { ratifyPeriodSchema } from "@/lib/validations/management";
 import {
@@ -132,9 +136,15 @@ export async function POST(
 
       await backfillActiveTenuresForPeriod(tx, id, authResult.user.id);
 
+      const nextStatus =
+        period.status === ManagementPeriodStatus.OPERATIONAL
+          ? ManagementPeriodStatus.OPERATIONAL
+          : ManagementPeriodStatus.PLANNING;
+
       return tx.managementPeriod.update({
         where: { id },
         data: {
+          status: nextStatus,
           isRatified: true,
           isSubmissionLocked: true,
           ratifiedAt: new Date(),

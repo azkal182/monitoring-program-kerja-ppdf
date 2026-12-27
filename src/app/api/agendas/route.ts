@@ -3,6 +3,10 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { agendaSchema } from "@/lib/validations/agenda";
 import { buildPaginatedResponse, parsePagination } from "@/lib/pagination";
+import {
+  getOperationalPeriod,
+  requireOperationalPeriod,
+} from "@/server/period-context";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -18,7 +22,18 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const pagination = parsePagination(searchParams);
 
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      if (pagination.isPaginated) {
+        return NextResponse.json(
+          buildPaginatedResponse([], 0, pagination.page, pagination.pageSize)
+        );
+      }
+      return NextResponse.json([]);
+    }
+
     const where: Prisma.AgendaWhereInput = {
+      quarter: { periodId: operationalPeriod.id },
       ...(quarterId && { quarterId }),
       ...(month && month !== "all" ? { date: { contains: `-${month}-` } } : {}),
       ...(status === "completed"
@@ -82,6 +97,9 @@ export async function POST(request: Request) {
     if (!session?.user || session.user.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const opCheck = await requireOperationalPeriod();
+    if (opCheck.error) return opCheck.error;
 
     const body = await request.json();
     const parsed = agendaSchema.safeParse(body);

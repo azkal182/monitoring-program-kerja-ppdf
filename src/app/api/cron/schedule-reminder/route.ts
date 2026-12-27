@@ -10,6 +10,7 @@ import {
 } from "@/lib/timezone";
 import { generateSchedulesForDate } from "@/lib/schedule-generator";
 import { notifyCronFailure, notifyCronSuccess } from "@/lib/telegram";
+import { getOperationalPeriod } from "@/server/period-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,7 +73,7 @@ function isWithinReminderWindow(scheduleTime: string, now: Date) {
   );
 }
 
-async function getPendingScheduleReminders(date: Date) {
+async function getPendingScheduleReminders(date: Date, periodId: string) {
   return prisma.$queryRaw<ScheduleReminderRow[]>`
     SELECT
       s."id" AS "scheduleId",
@@ -86,6 +87,8 @@ async function getPendingScheduleReminders(date: Date) {
     WHERE s."date" = ${date}
       AND s."reminderSentAt" IS NULL
       AND p."isActive" = true
+      AND p."periodId" = ${periodId}
+      AND d."isActive" = true
       AND p."scheduleTime" IS NOT NULL
     ORDER BY p."scheduleTime" ASC, p."name" ASC
   `;
@@ -119,13 +122,25 @@ export async function GET(request: NextRequest) {
     const unauthorized = assertCronAuth(request);
     if (unauthorized) return unauthorized;
 
+    const operationalPeriod = await getOperationalPeriod();
+    if (!operationalPeriod) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        message: "Skipped: belum ada periode operasional aktif",
+      });
+    }
+
     const now = new Date();
     const dateKey = getJakartaDateKey(now);
     const todayUtc = startOfJakartaDayUtc(now);
 
     await generateSchedulesForDate(now);
 
-    const pendingSchedules = await getPendingScheduleReminders(todayUtc);
+    const pendingSchedules = await getPendingScheduleReminders(
+      todayUtc,
+      operationalPeriod.id
+    );
     const dueSchedules = pendingSchedules.filter((schedule) =>
       isWithinReminderWindow(schedule.scheduleTime, now),
     );

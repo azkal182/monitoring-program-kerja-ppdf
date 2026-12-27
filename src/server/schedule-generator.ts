@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { ScheduleType } from "@/generated/prisma/enums";
+import { getOperationalPeriod } from "@/server/period-context";
 
 import {
   formatInJakarta,
@@ -9,6 +10,11 @@ import {
 } from "@/lib/timezone";
 
 export async function generateSchedulesForDate(date: Date): Promise<number> {
+  const operationalPeriod = await getOperationalPeriod();
+  if (!operationalPeriod) {
+    return 0;
+  }
+
   const dayOfWeek = getJakartaDayIndex(date);
   const dayOfMonth = Number(formatInJakarta(date, "d"));
   const dateKey = getJakartaDateKey(date);
@@ -25,6 +31,8 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
   const programs = await prisma.program.findMany({
     where: {
       isActive: true,
+      periodId: operationalPeriod.id,
+      division: { isActive: true },
       OR: [
         {
           scheduleType: ScheduleType.DAILY,
@@ -80,12 +88,21 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
 }
 
 export async function getTodaySchedules(divisionId?: string) {
+  const operationalPeriod = await getOperationalPeriod();
+  if (!operationalPeriod) {
+    return [];
+  }
+
   const todayUtc = startOfJakartaDayUtc();
 
   return prisma.scheduleInstance.findMany({
     where: {
       date: todayUtc,
-      ...(divisionId && { program: { divisionId } }),
+      program: {
+        periodId: operationalPeriod.id,
+        division: { isActive: true },
+        ...(divisionId && { divisionId }),
+      },
     },
     include: {
       program: {
@@ -107,12 +124,21 @@ export async function getSchedulesForDate(
   date: Date | string,
   divisionId?: string
 ) {
+  const operationalPeriod = await getOperationalPeriod();
+  if (!operationalPeriod) {
+    return [];
+  }
+
   const dateUtc = startOfJakartaDayUtc(date);
 
   return prisma.scheduleInstance.findMany({
     where: {
       date: dateUtc,
-      ...(divisionId && { program: { divisionId } }),
+      program: {
+        periodId: operationalPeriod.id,
+        division: { isActive: true },
+        ...(divisionId && { divisionId }),
+      },
     },
     include: {
       program: {

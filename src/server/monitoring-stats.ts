@@ -94,12 +94,14 @@ export async function computeMonitoringStats({
   monthStartJakarta,
   monthEndJakarta,
   divisionId,
+  periodId,
 }: {
   monthStart: Date;
   monthEnd: Date;
   monthStartJakarta: Date;
   monthEndJakarta: Date;
   divisionId: string | null;
+  periodId?: string | null;
 }): Promise<MonitoringStats> {
   const stats: MonitoringStats = {
     overview: {
@@ -136,18 +138,26 @@ export async function computeMonitoringStats({
     }
   }
 
-  if (monthEnd.getTime() < monthStart.getTime()) {
+  if (monthEnd.getTime() < monthStart.getTime() || periodId === null) {
     return stats;
   }
 
-  const divisionFilter = divisionId ? { program: { divisionId } } : {};
+  const programFilter =
+    divisionId || periodId
+      ? {
+          program: {
+            ...(divisionId ? { divisionId } : {}),
+            ...(periodId ? { periodId } : {}),
+          },
+        }
+      : {};
   const schedules = await prisma.scheduleInstance.findMany({
     where: {
       date: {
         gte: monthStart,
         lte: monthEnd,
       },
-      ...divisionFilter,
+      ...programFilter,
     },
     select: {
       date: true,

@@ -15,6 +15,11 @@ import type {
 } from "@/lib/validations/management";
 
 export type CandidateStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ManagementPeriodStatus =
+  | "CONSOLIDATION"
+  | "PLANNING"
+  | "OPERATIONAL"
+  | "ARCHIVED";
 
 export interface StudentSnapshot {
   idSantri: string;
@@ -30,6 +35,8 @@ export interface ManagementPeriodSummary {
   name: string;
   description: string | null;
   isActive: boolean;
+  status: ManagementPeriodStatus;
+  operationalStartedAt: string | null;
   isSubmissionLocked: boolean;
   isRatified: boolean;
   ratifiedAt: string | null;
@@ -37,6 +44,7 @@ export interface ManagementPeriodSummary {
   leader: StudentSnapshot | null;
   cabinetCount: number;
   candidateCount: number;
+  programCount?: number;
   approvedMemberCount: number;
   createdAt: string;
   updatedAt: string;
@@ -173,6 +181,8 @@ export interface ManagementPeriodDetail {
   name: string;
   description: string | null;
   isActive: boolean;
+  status: ManagementPeriodStatus;
+  operationalStartedAt: string | null;
   isSubmissionLocked: boolean;
   isRatified: boolean;
   ratifiedAt: string | null;
@@ -182,6 +192,7 @@ export interface ManagementPeriodDetail {
     username: string;
   } | null;
   ratificationNote: string | null;
+  programCount?: number;
   leader: StudentSnapshot | null;
   createdAt: string;
   updatedAt: string;
@@ -263,6 +274,7 @@ export function useCreateManagementPeriod() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
@@ -286,6 +298,7 @@ export function useUpdateManagementPeriod() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
@@ -304,6 +317,7 @@ export function useActivateManagementPeriod() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
@@ -357,6 +371,7 @@ export function useRatifyPeriod() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
@@ -377,6 +392,7 @@ export function useUnratifyPeriod() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
@@ -505,6 +521,7 @@ export function useDeletePeriodCabinet() {
       return res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });
       queryClient.invalidateQueries({ queryKey: ["management-period"] });
       queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
