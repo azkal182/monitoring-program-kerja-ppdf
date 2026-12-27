@@ -127,8 +127,8 @@ export function CreatePeriodDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-lg">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Buat Periode Kepengurusan Baru</DialogTitle>
           <DialogDescription>
             Pengurus pada periode baru akan dipilih ulang dari awal.
@@ -138,7 +138,7 @@ export function CreatePeriodDialog({
         <form
           id="create-period-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-4 overflow-y-auto pr-1"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
         >
           {hasPreviousPeriod && (
             <Alert>
@@ -273,7 +273,7 @@ export function CreatePeriodDialog({
           )}
         </form>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t pt-3">
           <Button
             type="button"
             variant="outline"

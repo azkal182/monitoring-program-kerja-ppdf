@@ -144,32 +144,33 @@ function SidafaStudentPickerBody({
   const pagination = data?.pagination;
 
   return (
-    <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-2xl">
-      <DialogHeader>
+    <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-hidden p-4 sm:max-w-2xl sm:gap-4 sm:p-6">
+      <DialogHeader className="shrink-0">
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Cari nama, NIS, atau ID Santri..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9"
-            autoFocus
-          />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Cari nama, NIS, atau ID Santri..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pl-9"
+              autoFocus
+            />
+          </div>
+          <Badge
+            variant="secondary"
+            className="h-9 shrink-0 justify-center px-3 text-xs font-medium"
+          >
+            Filter: Aktif & Belum Boyong
+          </Badge>
         </div>
-        <Badge
-          variant="secondary"
-          className="h-9 justify-center px-3 text-xs font-medium shrink-0"
-        >
-          Filter: Aktif & Belum Boyong
-        </Badge>
-      </div>
 
-      <div className="min-h-[260px] flex-1 overflow-y-auto rounded-md border">
+        <div className="min-h-[160px] max-h-[42dvh] flex-1 overflow-y-auto rounded-md border">
         {isLoading ? (
           <div className="flex h-60 items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -297,7 +298,7 @@ function SidafaStudentPickerBody({
       </div>
 
       {pagination && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             Halaman {pagination.current_page} • Menampilkan{" "}
             {data?.data.length ?? 0} santri aktif (non-boyong)
@@ -327,7 +328,7 @@ function SidafaStudentPickerBody({
       )}
 
       {(showReplaceReason || showProposalNote) && selectedStudent && (
-        <div className="space-y-3 border-t pt-3">
+        <div className="shrink-0 space-y-3 border-t pt-3">
           {showReplaceReason && (
             <div className="space-y-2">
               <Label htmlFor="replace-reason" className="text-sm">
@@ -372,8 +373,9 @@ function SidafaStudentPickerBody({
           )}
         </div>
       )}
+      </div>
 
-      <DialogFooter className="gap-2">
+      <DialogFooter className="shrink-0 gap-2 border-t pt-3">
         <Button type="button" variant="outline" onClick={onClose}>
           Batal
         </Button>

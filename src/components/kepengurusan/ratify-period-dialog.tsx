@@ -71,8 +71,8 @@ export function RatifyPeriodDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-lg">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
             Sahkan Hasil Rapat Konsolidasi
@@ -86,7 +86,7 @@ export function RatifyPeriodDialog({
         <form
           id="ratify-period-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-4 overflow-y-auto pr-1"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
         >
           {/* Summary */}
           <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/20 p-3 text-center">
@@ -190,7 +190,7 @@ export function RatifyPeriodDialog({
           )}
         </form>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t pt-3">
           <Button
             type="button"
             variant="outline"
