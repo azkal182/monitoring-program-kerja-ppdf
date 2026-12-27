@@ -22,6 +22,7 @@ import {
   History,
   Search,
   FileSpreadsheet,
+  Download,
 } from "lucide-react";
 
 import {
@@ -506,6 +507,18 @@ export default function KepengurusanPage() {
                       <FileSpreadsheet className="mr-2 h-4 w-4" />
                       Pengurus Lama
                     </Link>
+                  </Button>
+                )}
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      window.location.href = `/api/management/periods/${detail.id}/coordinators/export`;
+                    }}
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    Export PDF Koordinator
                   </Button>
                 )}
                 {isAdmin && detail.isActive && !detail.isRatified && (
