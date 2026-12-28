@@ -126,7 +126,6 @@ const navigationGroups: NavigationGroup[] = [
         name: "Rapat Konsolidasi",
         href: "/dashboard/kepengurusan/konsolidasi",
         icon: Scale,
-        adminOnly: true,
       },
       {
         name: "Pengurus Lama",

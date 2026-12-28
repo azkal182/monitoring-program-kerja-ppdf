@@ -12,6 +12,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function DELETE(
   _request: NextRequest,
@@ -106,6 +107,8 @@ export async function DELETE(
         where: { id },
       });
     });
+
+    emitManagementEvent({ type: "candidate_deleted" });
 
     return NextResponse.json({ message: "Kandidat berhasil dihapus" });
   } catch (error) {

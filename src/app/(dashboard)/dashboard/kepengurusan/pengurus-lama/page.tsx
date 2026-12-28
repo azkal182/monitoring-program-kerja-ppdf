@@ -35,6 +35,7 @@ import {
   type LegacyOfficerItem,
 } from "@/hooks/use-legacy-officers";
 import { useSubmitCandidate } from "@/hooks/use-management";
+import { useManagementRealtime } from "@/hooks/use-management-realtime";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useProjectorMode } from "@/hooks/use-projector-mode";
 import { useConfirmation } from "@/contexts/confirmation-context";
@@ -201,6 +202,7 @@ export default function PengurusLamaPage() {
       search: debouncedSearch,
       enabled: canAccess,
     });
+  useManagementRealtime({ enabled: canAccess });
 
   const importMutation = useImportLegacyOfficers();
   const updateMutation = useUpdateLegacyOfficer();

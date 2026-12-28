@@ -25,6 +25,7 @@ import {
   useUpdateManagementPeriod,
   type CandidateWithConflict,
 } from "@/hooks/use-management";
+import { useManagementRealtime } from "@/hooks/use-management-realtime";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { formatInJakarta } from "@/lib/timezone";
 import { PageContent } from "@/components/dashboard/page-content";
@@ -154,6 +155,7 @@ export default function SetoranKandidatPage() {
   const { confirm } = useConfirmation();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates();
+  useManagementRealtime({ enabled: Boolean(session?.user) });
   const submitMutation = useSubmitCandidate();
   const deleteMutation = useDeleteCandidate();
   const updatePeriodMutation = useUpdateManagementPeriod();

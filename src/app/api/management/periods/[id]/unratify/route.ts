@@ -6,6 +6,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   _request: NextRequest,
@@ -38,6 +39,11 @@ export async function POST(
         isRatified: false,
         // Keep isSubmissionLocked = true so coordinators cannot mutate while Admin revises
       },
+    });
+
+    emitManagementEvent({
+      type: "period_unratified",
+      periodId: id,
     });
 
     return NextResponse.json(updated);

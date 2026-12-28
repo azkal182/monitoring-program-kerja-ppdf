@@ -12,6 +12,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   request: NextRequest,
@@ -157,6 +158,12 @@ export async function POST(
       });
 
       return { ok: true };
+    });
+
+    emitManagementEvent({
+      type: "midterm_changed",
+      periodId,
+      cabinetId,
     });
 
     return NextResponse.json(result);

@@ -7,6 +7,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function PATCH(
   request: NextRequest,
@@ -51,6 +52,8 @@ export async function PATCH(
       },
     });
 
+    emitManagementEvent({ type: "legacy_updated" });
+
     return NextResponse.json(updated);
   } catch (error) {
     const handled = handleManagementError(
@@ -76,6 +79,7 @@ export async function DELETE(
     }
 
     await prisma.legacyOfficer.delete({ where: { id } });
+    emitManagementEvent({ type: "legacy_updated" });
     return NextResponse.json({
       message: "Data pengurus lama berhasil dihapus",
     });

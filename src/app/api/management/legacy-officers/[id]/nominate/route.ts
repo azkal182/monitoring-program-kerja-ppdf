@@ -18,6 +18,7 @@ import {
 } from "@/server/management";
 import { findExternalStudentByNis, SidafaApiError } from "@/server/sidafa";
 import { getKepengurusanTargetPeriod } from "@/server/period-context";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   request: NextRequest,
@@ -241,6 +242,12 @@ export async function POST(
       }
 
       return candidate;
+    });
+
+    emitManagementEvent({
+      type: "candidate_created",
+      periodId: created.periodId,
+      cabinetId: created.cabinetId,
     });
 
     return NextResponse.json(created, { status: 201 });

@@ -241,17 +241,23 @@ export function useManagementPeriodDetail(periodId?: string | null) {
 export function useActiveCandidates(params?: {
   periodId?: string | null;
   cabinetId?: string | null;
+  view?: "consolidation";
   enabled?: boolean;
 }) {
   return useQuery<ManagementPeriodDetail>({
     queryKey: [
       "management-candidates",
-      { periodId: params?.periodId, cabinetId: params?.cabinetId },
+      {
+        periodId: params?.periodId,
+        cabinetId: params?.cabinetId,
+        view: params?.view,
+      },
     ],
     queryFn: async () => {
       const searchParams = new URLSearchParams();
       if (params?.periodId) searchParams.set("periodId", params.periodId);
       if (params?.cabinetId) searchParams.set("cabinetId", params.cabinetId);
+      if (params?.view) searchParams.set("view", params.view);
       const q = searchParams.toString();
       const res = await fetch(`/api/management/candidates${q ? `?${q}` : ""}`);
       if (!res.ok) return parseError(res, "Gagal memuat daftar kandidat");

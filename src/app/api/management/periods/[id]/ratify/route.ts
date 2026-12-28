@@ -12,6 +12,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   request: NextRequest,
@@ -155,6 +156,11 @@ export async function POST(
           ratifiedBy: { select: { id: true, name: true, username: true } },
         },
       });
+    });
+
+    emitManagementEvent({
+      type: "period_ratified",
+      periodId: id,
     });
 
     return NextResponse.json(ratified);

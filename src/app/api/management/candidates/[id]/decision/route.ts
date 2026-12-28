@@ -16,6 +16,7 @@ import {
   openOfficerTenure,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function PUT(
   request: NextRequest,
@@ -221,6 +222,12 @@ export async function PUT(
           cabinet: { select: { id: true, name: true, divisionId: true } },
         },
       });
+    });
+
+    emitManagementEvent({
+      type: "candidate_decided",
+      periodId: updated.periodId,
+      cabinetId: updated.cabinetId,
     });
 
     return NextResponse.json(updated);

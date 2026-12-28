@@ -18,6 +18,7 @@ import {
   requireManagementRole,
   resolveSidafaStudent,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function PATCH(
   request: NextRequest,
@@ -207,6 +208,12 @@ export async function PATCH(
       });
     });
 
+    emitManagementEvent({
+      type: "cabinet_updated",
+      periodId: updated.periodId,
+      cabinetId,
+    });
+
     return NextResponse.json(updated);
   } catch (error) {
     const handled = handleManagementError(
@@ -272,6 +279,11 @@ export async function DELETE(
       await tx.periodCabinet.delete({
         where: { id: cabinetId },
       });
+    });
+
+    emitManagementEvent({
+      type: "cabinet_deleted",
+      cabinetId,
     });
 
     return NextResponse.json({ message: "Kabinet berhasil dihapus dari periode" });

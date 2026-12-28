@@ -7,6 +7,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 const MAX_EXCEL_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -130,6 +131,8 @@ export async function POST(request: NextRequest) {
         skippedRows: parsed.skippedRows,
       };
     });
+
+    emitManagementEvent({ type: "legacy_updated" });
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   ManagementError,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function GET(
   request: NextRequest,
@@ -112,6 +113,11 @@ export async function PATCH(
           isSubmissionLocked: parsed.data.isSubmissionLocked,
         }),
       },
+    });
+
+    emitManagementEvent({
+      type: "period_updated",
+      periodId: id,
     });
 
     return NextResponse.json(updated);

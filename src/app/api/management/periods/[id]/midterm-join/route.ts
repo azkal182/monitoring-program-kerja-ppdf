@@ -17,6 +17,7 @@ import {
   requireManagementRole,
   resolveSidafaStudent,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   request: NextRequest,
@@ -273,6 +274,12 @@ export async function POST(
       });
 
       return { ok: true, positionType, cabinetId: cabinet.id, memberId: member.id };
+    });
+
+    emitManagementEvent({
+      type: "midterm_changed",
+      periodId,
+      cabinetId,
     });
 
     return NextResponse.json(result, { status: 201 });

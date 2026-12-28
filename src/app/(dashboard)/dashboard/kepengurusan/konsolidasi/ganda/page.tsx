@@ -27,6 +27,7 @@ import {
   type PeriodCabinetDetail,
 } from "@/hooks/use-management";
 import { useConfirmation } from "@/contexts/confirmation-context";
+import { useManagementRealtime } from "@/hooks/use-management-realtime";
 import { useProjectorMode } from "@/hooks/use-projector-mode";
 import {
   EmptyState,
@@ -59,11 +60,17 @@ interface MultipleProposalGroup {
 export default function PengajuanGandaPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
+  const isCoordinator = session?.user?.role === "KOORDINATOR";
+  const canAccess = isAdmin || isCoordinator;
   const { confirm } = useConfirmation();
   const { projectorMode, toggleProjectorMode } = useProjectorMode();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates({
-    enabled: isAdmin,
+    view: "consolidation",
+    enabled: canAccess,
+  });
+  const { status: realtimeStatus } = useManagementRealtime({
+    enabled: canAccess,
   });
   const decisionMutation = useConsolidationDecision();
 
@@ -261,11 +268,11 @@ export default function PengajuanGandaPage() {
     }
   }
 
-  if (session && !isAdmin) {
+  if (session && !canAccess) {
     return (
       <ErrorState
         title="Akses Dibatasi"
-        description="Halaman Pengajuan Ganda hanya dapat diakses oleh Admin."
+        description="Halaman Pengajuan Ganda hanya dapat diakses oleh Admin dan Koordinator."
       />
     );
   }
@@ -315,6 +322,35 @@ export default function PengajuanGandaPage() {
               Sesi Pengajuan Ganda
             </Badge>
             <Badge variant="secondary">{data.name}</Badge>
+            {!isAdmin && (
+              <Badge variant="outline" className="text-xs">
+                Mode Lihat (Read-Only)
+              </Badge>
+            )}
+            <Badge
+              variant="outline"
+              className={cn(
+                "gap-1.5 text-xs",
+                realtimeStatus === "live"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-300"
+              )}
+              title="Pembaruan otomatis secara real-time (SSE)"
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  realtimeStatus === "live"
+                    ? "animate-pulse bg-emerald-500"
+                    : "bg-amber-500"
+                )}
+              />
+              {realtimeStatus === "live"
+                ? "Live"
+                : realtimeStatus === "reconnecting"
+                  ? "Menyambung..."
+                  : "Menghubungkan..."}
+            </Badge>
           </div>
           <h1
             className={cn(
@@ -657,7 +693,7 @@ export default function PengajuanGandaPage() {
                             </div>
 
                             {/* Direct Decision Buttons */}
-                            {!data.isRatified && (
+                            {isAdmin && !data.isRatified && (
                               <div className="flex flex-wrap items-center gap-2 border-t pt-2.5">
                                 {isApprovedHere ? (
                                   <Button

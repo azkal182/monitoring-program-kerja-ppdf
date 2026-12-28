@@ -35,6 +35,7 @@ import {
   type CandidateWithConflict,
 } from "@/hooks/use-management";
 import { useLegacyOfficers } from "@/hooks/use-legacy-officers";
+import { useManagementRealtime } from "@/hooks/use-management-realtime";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { useProjectorMode } from "@/hooks/use-projector-mode";
 import { formatInJakarta } from "@/lib/timezone";
@@ -87,14 +88,20 @@ function statusLabel(status: CandidateWithConflict["status"]) {
 export default function RapatKonsolidasiPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
+  const isCoordinator = session?.user?.role === "KOORDINATOR";
+  const canAccess = isAdmin || isCoordinator;
   const { confirm } = useConfirmation();
   const { projectorMode, toggleProjectorMode } = useProjectorMode();
 
   const { data, isLoading, isError, error, refetch } = useActiveCandidates({
-    enabled: isAdmin,
+    view: "consolidation",
+    enabled: canAccess,
   });
   const { data: legacyData } = useLegacyOfficers({
-    enabled: isAdmin,
+    enabled: canAccess,
+  });
+  const { status: realtimeStatus } = useManagementRealtime({
+    enabled: canAccess,
   });
   const decisionMutation = useConsolidationDecision();
   const bulkApproveMutation = useBulkApproveCabinet();
@@ -226,12 +233,12 @@ export default function RapatKonsolidasiPage() {
     [cabinetCandidates, effectivePage, pageSize]
   );
 
-  if (session && !isAdmin) {
+  if (session && !canAccess) {
     return (
       <PageContent title="Rapat Konsolidasi">
         <ErrorState
           title="Akses Dibatasi"
-          description="Halaman Rapat Konsolidasi hanya dapat diakses oleh Admin."
+          description="Halaman Rapat Konsolidasi hanya dapat diakses oleh Admin dan Koordinator."
         />
       </PageContent>
     );
@@ -465,6 +472,35 @@ export default function RapatKonsolidasiPage() {
               Rapat Konsolidasi
             </h1>
             <Badge variant="secondary">{data.name}</Badge>
+            {!isAdmin && (
+              <Badge variant="outline" className="text-xs">
+                Mode Lihat (Read-Only)
+              </Badge>
+            )}
+            <Badge
+              variant="outline"
+              className={cn(
+                "gap-1.5 text-xs",
+                realtimeStatus === "live"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-amber-300 text-amber-700 dark:border-amber-800 dark:text-amber-300"
+              )}
+              title="Pembaruan otomatis secara real-time (SSE)"
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  realtimeStatus === "live"
+                    ? "animate-pulse bg-emerald-500"
+                    : "bg-amber-500"
+                )}
+              />
+              {realtimeStatus === "live"
+                ? "Live"
+                : realtimeStatus === "reconnecting"
+                  ? "Menyambung..."
+                  : "Menghubungkan..."}
+            </Badge>
             {data.isRatified && (
               <Badge className="bg-emerald-600 hover:bg-emerald-600">
                 <ShieldCheck className="mr-1 h-3 w-3" />
@@ -527,46 +563,47 @@ export default function RapatKonsolidasiPage() {
             </Button>
           )}
 
-          {!data.isRatified ? (
-            <>
+          {isAdmin &&
+            (!data.isRatified ? (
+              <>
+                <Button
+                  size="sm"
+                  variant={data.isSubmissionLocked ? "outline" : "secondary"}
+                  onClick={handleToggleLock}
+                  disabled={updatePeriodMutation.isPending}
+                >
+                  {data.isSubmissionLocked ? (
+                    <>
+                      <Unlock className="mr-1.5 h-4 w-4" />
+                      Buka Setoran
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="mr-1.5 h-4 w-4" />
+                      Kunci Setoran
+                    </>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setRatifyDialogOpen(true)}
+                  className="bg-emerald-600 hover:bg-emerald-700"
+                >
+                  <ShieldCheck className="mr-1.5 h-4 w-4" />
+                  Sahkan Hasil
+                </Button>
+              </>
+            ) : (
               <Button
                 size="sm"
-                variant={data.isSubmissionLocked ? "outline" : "secondary"}
-                onClick={handleToggleLock}
-                disabled={updatePeriodMutation.isPending}
+                variant="outline"
+                onClick={handleUnratify}
+                disabled={unratifyMutation.isPending}
               >
-                {data.isSubmissionLocked ? (
-                  <>
-                    <Unlock className="mr-1.5 h-4 w-4" />
-                    Buka Setoran
-                  </>
-                ) : (
-                  <>
-                    <Lock className="mr-1.5 h-4 w-4" />
-                    Kunci Setoran
-                  </>
-                )}
+                <RotateCcw className="mr-1.5 h-4 w-4" />
+                Buka Revisi
               </Button>
-              <Button
-                size="sm"
-                onClick={() => setRatifyDialogOpen(true)}
-                className="bg-emerald-600 hover:bg-emerald-700"
-              >
-                <ShieldCheck className="mr-1.5 h-4 w-4" />
-                Sahkan Hasil
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleUnratify}
-              disabled={unratifyMutation.isPending}
-            >
-              <RotateCcw className="mr-1.5 h-4 w-4" />
-              Buka Revisi
-            </Button>
-          )}
+            ))}
         </div>
       </div>
 
@@ -809,7 +846,7 @@ export default function RapatKonsolidasiPage() {
                     </CardDescription>
                   </div>
 
-                  {!data.isRatified && singlePendingCount > 0 ? (
+                  {isAdmin && !data.isRatified && singlePendingCount > 0 ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -824,7 +861,8 @@ export default function RapatKonsolidasiPage() {
                       )}
                       Setujui Kandidat Tunggal ({singlePendingCount})
                     </Button>
-                  ) : !data.isRatified &&
+                  ) : isAdmin &&
+                    !data.isRatified &&
                     selectedCabinet.stats.pendingCount > 0 ? (
                     <Badge
                       variant="outline"
@@ -1042,7 +1080,7 @@ export default function RapatKonsolidasiPage() {
                             </div>
 
                             {/* Action Buttons */}
-                            {!data.isRatified && (
+                            {isAdmin && !data.isRatified && (
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 {candidate.status === "PENDING" && (
                                   <>

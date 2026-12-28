@@ -15,6 +15,7 @@ import {
   openOfficerTenure,
   requireManagementRole,
 } from "@/server/management";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function POST(
   request: NextRequest,
@@ -155,6 +156,11 @@ export async function POST(
         skippedInvalidCount,
         approvedIds,
       };
+    });
+
+    emitManagementEvent({
+      type: "cabinet_bulk_approved",
+      cabinetId,
     });
 
     return NextResponse.json(result);

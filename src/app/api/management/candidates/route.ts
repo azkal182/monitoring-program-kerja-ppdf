@@ -18,6 +18,7 @@ import {
   resolveSidafaStudent,
 } from "@/server/management";
 import { getKepengurusanTargetPeriod } from "@/server/period-context";
+import { emitManagementEvent } from "@/server/management-events";
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,6 +31,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const periodIdParam = searchParams.get("periodId");
     const cabinetIdParam = searchParams.get("cabinetId");
+    const viewParam = searchParams.get("view");
+    const isConsolidationView = viewParam === "consolidation";
 
     const period = periodIdParam
       ? await prisma.managementPeriod.findUnique({
@@ -50,7 +53,7 @@ export async function GET(request: NextRequest) {
     const isAdmin = authResult.user.role === Role.ADMIN;
     let scopeCabinetId: string | undefined = cabinetIdParam ?? undefined;
 
-    if (!isAdmin) {
+    if (!isAdmin && !isConsolidationView) {
       if (!authResult.user.divisionId) {
         return NextResponse.json(
           { error: "Akun koordinator belum terhubung ke departemen/kabinet" },
@@ -79,6 +82,13 @@ export async function GET(request: NextRequest) {
     }
 
     if (!isAdmin) {
+      if (isConsolidationView) {
+        return NextResponse.json({
+          ...detail,
+          officerHistory: [],
+        });
+      }
+
       const ownCabinets = detail.cabinets.filter(
         (c) => c.id === scopeCabinetId
       );
@@ -295,6 +305,12 @@ export async function POST(request: NextRequest) {
       }
 
       return candidate;
+    });
+
+    emitManagementEvent({
+      type: "candidate_created",
+      periodId: created.periodId,
+      cabinetId: created.cabinetId,
     });
 
     return NextResponse.json(created, { status: 201 });
