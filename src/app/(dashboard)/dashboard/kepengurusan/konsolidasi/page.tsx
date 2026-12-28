@@ -444,9 +444,16 @@ export default function RapatKonsolidasiPage() {
   }
 
   return (
-    <div className={cn("space-y-4", projectorMode && "space-y-3")}>
+    <div
+      className={cn(
+        "flex flex-col gap-3",
+        projectorMode
+          ? "lg:h-[calc(100dvh-2rem)] lg:overflow-hidden"
+          : "lg:h-[calc(100dvh-6.5rem)] lg:overflow-hidden"
+      )}
+    >
       {/* Compact Projector-Ready Top Header */}
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex shrink-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <h1
@@ -564,7 +571,7 @@ export default function RapatKonsolidasiPage() {
       </div>
 
       {data.isRatified && (
-        <Alert className="border-emerald-300 bg-emerald-50/70 py-2.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <Alert className="shrink-0 border-emerald-300 bg-emerald-50/70 py-2.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
           <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <AlertTitle className="text-sm">
             Hasil Rapat Konsolidasi Telah Disahkan
@@ -580,7 +587,7 @@ export default function RapatKonsolidasiPage() {
       )}
 
       {/* Compact Metric Strip (Space-Efficient for Projector) */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-lg border bg-card px-3.5 py-2.5">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Kabinet Dibahas
@@ -677,10 +684,10 @@ export default function RapatKonsolidasiPage() {
           description="Tambahkan kabinet dengan opsi memiliki anggota di menu Struktur & Periode."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_1fr]">
           {/* Panel Kiri: Daftar Kabinet (1 per 1) */}
-          <Card className="h-fit">
-            <CardHeader className="space-y-2.5 pb-3">
+          <Card className="flex min-h-0 flex-col overflow-hidden lg:h-full">
+            <CardHeader className="shrink-0 space-y-2.5 border-b pb-3">
               <div>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Building2 className="h-4 w-4 text-primary" />
@@ -710,7 +717,7 @@ export default function RapatKonsolidasiPage() {
                 )}
               </div>
             </CardHeader>
-            <CardContent className="max-h-[420px] space-y-2 overflow-y-auto lg:max-h-[calc(100vh-260px)]">
+            <CardContent className="max-h-[360px] min-h-0 flex-1 space-y-2 overflow-y-auto pt-3 lg:max-h-none">
               {filteredMemberCabinets.length === 0 ? (
                 <p className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
                   Kabinet tidak ditemukan.
@@ -779,8 +786,8 @@ export default function RapatKonsolidasiPage() {
 
           {/* Panel Kanan: Pembahasan Kandidat Kabinet Terpilih */}
           {selectedCabinet && (
-            <Card>
-              <CardHeader className="space-y-4">
+            <Card className="flex min-h-0 flex-col overflow-hidden lg:h-full">
+              <CardHeader className="shrink-0 space-y-3 border-b pb-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <CardTitle className="flex items-center gap-2 text-lg">
@@ -887,7 +894,7 @@ export default function RapatKonsolidasiPage() {
                 </div>
               </CardHeader>
 
-              <CardContent>
+              <CardContent className="min-h-0 flex-1 overflow-y-auto py-3">
                 {cabinetCandidates.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
                     <p>Tidak ada kandidat pada filter ini.</p>
@@ -1186,20 +1193,23 @@ export default function RapatKonsolidasiPage() {
                       );
                     })}
                     </div>
-
-                    <DataPagination
-                      meta={paginatedCandidates.meta}
-                      onPageChange={setPage}
-                      onPageSizeChange={(nextSize) => {
-                        setPageSize(nextSize);
-                        setPage(1);
-                      }}
-                      itemLabel="kandidat"
-                      className="mt-4"
-                    />
                   </>
                 )}
               </CardContent>
+
+              {cabinetCandidates.length > 0 && (
+                <div className="shrink-0 border-t px-6 py-3">
+                  <DataPagination
+                    meta={paginatedCandidates.meta}
+                    onPageChange={setPage}
+                    onPageSizeChange={(nextSize) => {
+                      setPageSize(nextSize);
+                      setPage(1);
+                    }}
+                    itemLabel="kandidat"
+                  />
+                </div>
+              )}
             </Card>
           )}
         </div>

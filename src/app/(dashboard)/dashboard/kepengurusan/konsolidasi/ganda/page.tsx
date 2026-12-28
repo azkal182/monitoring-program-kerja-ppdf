@@ -289,9 +289,16 @@ export default function PengajuanGandaPage() {
   }
 
   return (
-    <div className={cn("space-y-4", projectorMode && "space-y-4")}>
+    <div
+      className={cn(
+        "flex flex-col gap-3",
+        projectorMode
+          ? "lg:h-[calc(100dvh-2rem)] lg:overflow-hidden"
+          : "lg:h-[calc(100dvh-6.5rem)] lg:overflow-hidden"
+      )}
+    >
       {/* Compact Projector-Friendly Header Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex shrink-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="ghost" size="sm" className="-ml-2 h-8 px-2">
@@ -346,7 +353,7 @@ export default function PengajuanGandaPage() {
       </div>
 
       {data.isRatified && (
-        <Alert className="border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <Alert className="shrink-0 border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
           <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <AlertTitle>Hasil Rapat Sudah Disahkan</AlertTitle>
           <AlertDescription className="text-xs">
@@ -356,7 +363,7 @@ export default function PengajuanGandaPage() {
       )}
 
       {/* Progress & Filter Strip */}
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex shrink-0 flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
@@ -464,7 +471,7 @@ export default function PengajuanGandaPage() {
         </Card>
       ) : (
         <>
-          <div className="space-y-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
             {paginated.data.map((group, idx) => {
               const rowNumber =
                 (paginated.meta.page - 1) * paginated.meta.pageSize + idx + 1;
@@ -727,15 +734,17 @@ export default function PengajuanGandaPage() {
             })}
           </div>
 
-          <DataPagination
-            meta={paginated.meta}
-            onPageChange={setPage}
-            onPageSizeChange={(nextSize) => {
-              setPageSize(nextSize);
-              setPage(1);
-            }}
-            itemLabel="santri ganda"
-          />
+          <div className="shrink-0 border-t pt-3">
+            <DataPagination
+              meta={paginated.meta}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+              itemLabel="santri ganda"
+            />
+          </div>
         </>
       )}
     </div>
