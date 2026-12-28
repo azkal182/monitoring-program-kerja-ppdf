@@ -14,6 +14,8 @@ import {
   XCircle,
   Users,
   ShieldCheck,
+  Check,
+  ChevronsUpDown,
 } from "lucide-react";
 
 import {
@@ -44,12 +46,19 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -150,6 +159,7 @@ export default function SetoranKandidatPage() {
   const updatePeriodMutation = useUpdateManagementPeriod();
 
   const [selectedCabinetId, setSelectedCabinetId] = useState<string>("");
+  const [cabinetComboOpen, setCabinetComboOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -400,25 +410,71 @@ export default function SetoranKandidatPage() {
                   Kelola daftar usulan kandidat anggota untuk kabinet tertentu
                 </CardDescription>
               </div>
-              <Select
-                value={effectiveCabinetId}
-                onValueChange={(value) => {
-                  setSelectedCabinetId(value);
-                  setPage(1);
-                }}
+              <Popover
+                open={cabinetComboOpen}
+                onOpenChange={setCabinetComboOpen}
               >
-                <SelectTrigger className="w-full sm:w-72">
-                  <SelectValue placeholder="Pilih kabinet" />
-                </SelectTrigger>
-                <SelectContent>
-                  {memberCabinets.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name} ({c.stats.pendingCount} menunggu /{" "}
-                      {c.stats.approvedCount} disetujui)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={cabinetComboOpen}
+                    className="w-full justify-between sm:w-80"
+                  >
+                    <span className="truncate">
+                      {activeCabinet
+                        ? `${activeCabinet.name} (${activeCabinet.stats.pendingCount} menunggu / ${activeCabinet.stats.approvedCount} disetujui)`
+                        : "Pilih kabinet..."}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  className="w-[var(--radix-popover-trigger-width)] p-0"
+                >
+                  <Command>
+                    <CommandInput placeholder="Cari nama kabinet / ketua..." />
+                    <CommandList>
+                      <CommandEmpty>Kabinet tidak ditemukan.</CommandEmpty>
+                      <CommandGroup>
+                        {memberCabinets.map((c) => {
+                          const isSelected = c.id === effectiveCabinetId;
+                          return (
+                            <CommandItem
+                              key={c.id}
+                              value={`${c.name} ${c.headName ?? ""}`}
+                              onSelect={() => {
+                                setSelectedCabinetId(c.id);
+                                setPage(1);
+                                setCabinetComboOpen(false);
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4 shrink-0",
+                                  isSelected ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium">
+                                  {c.name}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {c.stats.pendingCount} menunggu •{" "}
+                                  {c.stats.approvedCount} disetujui
+                                  {c.headName ? ` • ${c.headName}` : ""}
+                                </p>
+                              </div>
+                            </CommandItem>
+                          );
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </CardHeader>
           </Card>
         )
