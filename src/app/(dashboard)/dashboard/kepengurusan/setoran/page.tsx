@@ -101,8 +101,11 @@ function ConflictIndicator({
   if (approvedElsewhere) {
     return (
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <Badge variant="destructive" className="text-xs">
-          <AlertTriangle className="mr-1 h-3 w-3" />
+        <Badge
+          variant="destructive"
+          className="h-auto whitespace-normal py-0.5 text-left text-xs leading-snug"
+        >
+          <AlertTriangle className="mr-1 h-3 w-3 shrink-0" />
           Sudah ditetapkan di {approvedElsewhere.cabinetName}
         </Badge>
       </div>
@@ -117,9 +120,9 @@ function ConflictIndicator({
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <Badge
           variant="outline"
-          className="border-amber-400 bg-amber-100/60 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+          className="h-auto whitespace-normal border-amber-400 bg-amber-100/60 py-0.5 text-left text-xs leading-snug text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
         >
-          <AlertTriangle className="mr-1 h-3 w-3" />
+          <AlertTriangle className="mr-1 h-3 w-3 shrink-0" />
           Pengajuan ganda dengan:{" "}
           {activeOthers.map((p) => p.cabinetName).join(", ")}
         </Badge>
@@ -591,49 +594,54 @@ export default function SetoranKandidatPage() {
                     return (
                       <div
                         key={candidate.id}
-                        className="space-y-2 rounded-lg border p-3.5"
+                        className="space-y-2.5 rounded-lg border bg-card p-3.5"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold">
-                              <span className="mr-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-                                #{rowNumber}
-                              </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                              #{rowNumber}
+                            </span>
+                            <p className="font-semibold leading-snug break-words">
                               {candidate.nama}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              NIS: {candidate.nis} • {candidate.alamat || "-"}
-                            </p>
+                            {candidate.boyong && (
+                              <Badge variant="destructive" className="text-[11px]">
+                                Boyong
+                              </Badge>
+                            )}
                           </div>
-                          <StatusBadge status={candidate.status} />
+                          <p className="text-xs text-muted-foreground break-words">
+                            NIS: {candidate.nis} • {candidate.alamat || "-"}
+                          </p>
                         </div>
 
                         <ConflictIndicator candidate={candidate} />
 
                         {candidate.proposalNote && (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-muted-foreground break-words">
                             Catatan: {candidate.proposalNote}
                           </p>
                         )}
                         {candidate.decisionReason && (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-muted-foreground break-words">
                             Keputusan: {candidate.decisionReason}
                           </p>
                         )}
 
-                        {canDelete && (
-                          <div className="flex justify-end pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                          <StatusBadge status={candidate.status} />
+                          {canDelete && (
                             <Button
                               variant="outline"
                               size="sm"
-                              className="text-destructive hover:text-destructive"
+                              className="h-8 text-xs text-destructive hover:text-destructive"
                               onClick={() => handleDeleteCandidate(candidate)}
                             >
                               <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                               Hapus
                             </Button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     );
                   })}

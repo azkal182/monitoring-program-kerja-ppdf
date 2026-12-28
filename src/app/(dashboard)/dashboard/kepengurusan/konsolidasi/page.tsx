@@ -23,6 +23,7 @@ import {
   Minimize2,
   Search,
   ChevronRight,
+  X,
 } from "lucide-react";
 
 import {
@@ -69,7 +70,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-type FilterTab = "all" | "pending" | "double" | "approved" | "rejected";
+type FilterTab = "all" | "pending" | "single" | "double" | "approved" | "rejected";
 
 function statusLabel(status: CandidateWithConflict["status"]) {
   switch (status) {
@@ -101,6 +102,7 @@ export default function RapatKonsolidasiPage() {
   const unratifyMutation = useUnratifyPeriod();
 
   const [activeCabinetId, setActiveCabinetId] = useState<string>("");
+  const [cabinetSearch, setCabinetSearch] = useState("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -135,6 +137,19 @@ export default function RapatKonsolidasiPage() {
     [data]
   );
 
+  const filteredMemberCabinets = useMemo(() => {
+    const q = cabinetSearch.trim().toLowerCase();
+    return memberCabinets
+      .map((cabinet, idx) => ({ cabinet, originalIndex: idx + 1 }))
+      .filter(({ cabinet }) => {
+        if (!q) return true;
+        return (
+          cabinet.name.toLowerCase().includes(q) ||
+          (cabinet.headName ?? "").toLowerCase().includes(q)
+        );
+      });
+  }, [memberCabinets, cabinetSearch]);
+
   const effectiveCabinetId = useMemo(() => {
     if (
       activeCabinetId &&
@@ -161,6 +176,15 @@ export default function RapatKonsolidasiPage() {
     ).length;
   }, [data, selectedCabinet]);
 
+  const singleCleanCount = useMemo(() => {
+    if (!data || !selectedCabinet) return 0;
+    return data.candidates.filter(
+      (c) =>
+        c.cabinetId === selectedCabinet.id &&
+        !c.conflictInfo.isMultipleProposal
+    ).length;
+  }, [data, selectedCabinet]);
+
   const cabinetCandidates = useMemo(() => {
     if (!data || !selectedCabinet) return [];
     const list = data.candidates.filter(
@@ -171,6 +195,7 @@ export default function RapatKonsolidasiPage() {
       if (filterTab === "pending") return c.status === "PENDING";
       if (filterTab === "approved") return c.status === "APPROVED";
       if (filterTab === "rejected") return c.status === "REJECTED";
+      if (filterTab === "single") return !c.conflictInfo.isMultipleProposal;
       if (filterTab === "double") return c.conflictInfo.isMultipleProposal;
       return true;
     });
@@ -655,39 +680,65 @@ export default function RapatKonsolidasiPage() {
         <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
           {/* Panel Kiri: Daftar Kabinet (1 per 1) */}
           <Card className="h-fit">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2 className="h-4 w-4 text-primary" />
-                Daftar Kabinet
-              </CardTitle>
-              <CardDescription>
-                Pilih kabinet untuk dibahas satu per satu
-              </CardDescription>
+            <CardHeader className="space-y-2.5 pb-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Building2 className="h-4 w-4 text-primary" />
+                  Daftar Kabinet
+                </CardTitle>
+                <CardDescription>
+                  Pilih kabinet untuk dibahas satu per satu
+                </CardDescription>
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Cari kabinet / ketua..."
+                  value={cabinetSearch}
+                  onChange={(e) => setCabinetSearch(e.target.value)}
+                  className="h-8 pl-8 pr-8 text-xs"
+                />
+                {cabinetSearch && (
+                  <button
+                    type="button"
+                    aria-label="Hapus pencarian kabinet"
+                    onClick={() => setCabinetSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="max-h-[420px] space-y-2 overflow-y-auto lg:max-h-[calc(100vh-260px)]">
-              {memberCabinets.map((cabinet, idx) => {
-                const isSelected = cabinet.id === effectiveCabinetId;
-                return (
-                  <button
-                    key={cabinet.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveCabinetId(cabinet.id);
-                      setPage(1);
-                    }}
-                    className={cn(
-                      "w-full rounded-lg border p-3 text-left transition-all",
-                      isSelected
-                        ? "border-primary bg-primary/5 ring-1 ring-primary"
-                        : "hover:bg-muted/50"
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold text-sm">
-                          {idx + 1}. {cabinet.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
+              {filteredMemberCabinets.length === 0 ? (
+                <p className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
+                  Kabinet tidak ditemukan.
+                </p>
+              ) : (
+                filteredMemberCabinets.map(({ cabinet, originalIndex }) => {
+                  const isSelected = cabinet.id === effectiveCabinetId;
+                  return (
+                    <button
+                      key={cabinet.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveCabinetId(cabinet.id);
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "w-full rounded-lg border p-3 text-left transition-all",
+                        isSelected
+                          ? "border-primary bg-primary/5 ring-1 ring-primary"
+                          : "hover:bg-muted/50"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-sm">
+                            {originalIndex}. {cabinet.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
                           Ketua: {cabinet.headName || "Belum ditentukan"}
                         </p>
                       </div>
@@ -720,8 +771,9 @@ export default function RapatKonsolidasiPage() {
                       )}
                     </div>
                   </button>
-                );
-              })}
+                  );
+                })
+              )}
             </CardContent>
           </Card>
 
@@ -785,6 +837,10 @@ export default function RapatKonsolidasiPage() {
                         {
                           key: "pending",
                           label: `Menunggu (${selectedCabinet.stats.pendingCount})`,
+                        },
+                        {
+                          key: "single",
+                          label: `Bersih / Tunggal (${singleCleanCount})`,
                         },
                         {
                           key: "double",

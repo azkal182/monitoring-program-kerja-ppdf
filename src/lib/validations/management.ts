@@ -142,7 +142,7 @@ export const updateLegacyOfficerSchema = z.object({
 });
 
 export const nominateLegacyOfficerSchema = z.object({
-  cabinetId: z.string().trim().min(1, "Kabinet tujuan wajib dipilih"),
+  cabinetId: z.string().trim().min(1).optional(),
   proposalNote: z.string().trim().max(500).optional(),
   directApprove: z.boolean().optional().default(false),
 });

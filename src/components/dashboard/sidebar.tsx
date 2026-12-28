@@ -132,7 +132,6 @@ const navigationGroups: NavigationGroup[] = [
         name: "Pengurus Lama",
         href: "/dashboard/kepengurusan/pengurus-lama",
         icon: FileSpreadsheet,
-        adminOnly: true,
       },
     ],
   },

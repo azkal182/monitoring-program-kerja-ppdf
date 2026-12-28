@@ -60,6 +60,7 @@ export interface LegacyOfficersOverviewResponse {
     memberCabinets: {
       id: string;
       name: string;
+      divisionId: string;
       memberQuota: number | null;
     }[];
   } | null;

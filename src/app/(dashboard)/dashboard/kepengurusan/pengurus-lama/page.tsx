@@ -174,6 +174,9 @@ function FollowUpBadge({ status }: { status: LegacyOfficerFollowUpStatus }) {
 export default function PengurusLamaPage() {
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
+  const isCoordinator = session?.user?.role === "KOORDINATOR";
+  const canAccess = isAdmin || isCoordinator;
+  const userDivisionId = session?.user?.divisionId;
   const { confirm } = useConfirmation();
   const { projectorMode, toggleProjectorMode } = useProjectorMode();
 
@@ -193,7 +196,7 @@ export default function PengurusLamaPage() {
     followUpStatus: followUpFilter,
     oldUnit: unitFilter,
     search: searchQuery,
-    enabled: isAdmin,
+    enabled: canAccess,
   });
 
   const importMutation = useImportLegacyOfficers();
@@ -239,12 +242,21 @@ export default function PengurusLamaPage() {
     [items, effectivePage, pageSize]
   );
 
-  if (session && !isAdmin) {
+  const coordinatorCabinet = useMemo(() => {
+    if (isAdmin || !userDivisionId) return null;
+    return (
+      data?.activePeriod?.memberCabinets.find(
+        (c) => c.divisionId === userDivisionId
+      ) ?? null
+    );
+  }, [isAdmin, userDivisionId, data]);
+
+  if (session && !canAccess) {
     return (
       <PageContent title="Pendataan Pengurus Lama">
         <ErrorState
           title="Akses Dibatasi"
-          description="Halaman Pendataan Pengurus Lama hanya dapat diakses oleh Admin."
+          description="Halaman Pendataan Pengurus Lama hanya dapat diakses oleh Admin atau Koordinator."
         />
       </PageContent>
     );
@@ -316,6 +328,15 @@ export default function PengurusLamaPage() {
   }
 
   function openNominateDialog(item: LegacyOfficerItem) {
+    if (!isAdmin) {
+      setNominateTarget(item);
+      setNominateCabinetId(coordinatorCabinet?.id ?? "");
+      setNominateNote(
+        item.oldUnit ? `Pengurus lama (${item.oldUnit})` : "Pengurus lama"
+      );
+      return;
+    }
+
     const memberCabinets = data?.activePeriod?.memberCabinets ?? [];
     let matchedCabinetId = memberCabinets[0]?.id ?? "";
 
@@ -348,8 +369,15 @@ export default function PengurusLamaPage() {
   async function handleNominateSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!nominateTarget) return;
-    if (!nominateCabinetId) {
-      toast.error("Pilih kabinet tujuan terlebih dahulu");
+    const targetCabinetId = isAdmin
+      ? nominateCabinetId
+      : (coordinatorCabinet?.id ?? "");
+    if (!targetCabinetId) {
+      toast.error(
+        isAdmin
+          ? "Pilih kabinet tujuan terlebih dahulu"
+          : "Kabinet Anda belum terdaftar atau tidak memiliki anggota pada periode ini"
+      );
       return;
     }
 
@@ -357,21 +385,23 @@ export default function PengurusLamaPage() {
       if (data?.source === "PREVIOUS_PERIOD" && nominateTarget.idSantri) {
         await submitCandidateMutation.mutateAsync({
           periodId: data.activePeriod?.id,
-          cabinetId: nominateCabinetId,
+          cabinetId: targetCabinetId,
           idSantri: nominateTarget.idSantri,
           proposalNote: nominateNote.trim() || undefined,
         });
       } else {
         await nominateMutation.mutateAsync({
           id: nominateTarget.id,
-          cabinetId: nominateCabinetId,
+          ...(isAdmin ? { cabinetId: targetCabinetId } : {}),
           proposalNote: nominateNote.trim() || undefined,
         });
       }
       const cabName =
-        data?.activePeriod?.memberCabinets.find(
-          (c) => c.id === nominateCabinetId
-        )?.name ?? "kabinet tujuan";
+        (isAdmin
+          ? data?.activePeriod?.memberCabinets.find(
+              (c) => c.id === targetCabinetId
+            )?.name
+          : coordinatorCabinet?.name) ?? "kabinet tujuan";
       toast.success(
         `${nominateTarget.nama} berhasil disetor sebagai kandidat ${cabName}`
       );
@@ -446,10 +476,14 @@ export default function PengurusLamaPage() {
   const activePeriod = data?.activePeriod;
   const previousPeriod = data?.previousPeriod;
   const isExcelFallback = data?.source !== "PREVIOUS_PERIOD";
-  const canNominate =
-    Boolean(activePeriod) &&
-    !activePeriod?.isRatified &&
-    (activePeriod?.memberCabinets.length ?? 0) > 0;
+  const canNominate = isAdmin
+    ? Boolean(activePeriod) &&
+      !activePeriod?.isRatified &&
+      (activePeriod?.memberCabinets.length ?? 0) > 0
+    : Boolean(activePeriod) &&
+      !activePeriod?.isRatified &&
+      !activePeriod?.isSubmissionLocked &&
+      Boolean(coordinatorCabinet);
 
   return (
     <PageContent
@@ -463,37 +497,53 @@ export default function PengurusLamaPage() {
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="whitespace-nowrap"
-          >
-            <Link href="/dashboard/kepengurusan/konsolidasi">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Rapat Konsolidasi
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={projectorMode ? "default" : "outline"}
-            onClick={toggleProjectorMode}
-            className="whitespace-nowrap"
-          >
-            {projectorMode ? (
-              <>
-                <Minimize2 className="mr-2 h-4 w-4" />
-                Keluar Proyektor
-              </>
-            ) : (
-              <>
-                <Monitor className="mr-2 h-4 w-4" />
-                Mode Proyektor
-              </>
-            )}
-          </Button>
-          {isExcelFallback && (
+          {isAdmin ? (
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="whitespace-nowrap"
+            >
+              <Link href="/dashboard/kepengurusan/konsolidasi">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Rapat Konsolidasi
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="whitespace-nowrap"
+            >
+              <Link href="/dashboard/kepengurusan/setoran">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Setoran Kandidat
+              </Link>
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              type="button"
+              size="sm"
+              variant={projectorMode ? "default" : "outline"}
+              onClick={toggleProjectorMode}
+              className="whitespace-nowrap"
+            >
+              {projectorMode ? (
+                <>
+                  <Minimize2 className="mr-2 h-4 w-4" />
+                  Keluar Proyektor
+                </>
+              ) : (
+                <>
+                  <Monitor className="mr-2 h-4 w-4" />
+                  Mode Proyektor
+                </>
+              )}
+            </Button>
+          )}
+          {isAdmin && isExcelFallback && (
             <Button
               size="sm"
               onClick={() => setImportOpen(true)}
@@ -503,7 +553,7 @@ export default function PengurusLamaPage() {
               Import Excel
             </Button>
           )}
-          {(summary?.totalTracked ?? 0) > 0 && (
+          {isAdmin && (summary?.totalTracked ?? 0) > 0 && (
             <>
               <Button
                 size="sm"
@@ -644,12 +694,18 @@ export default function PengurusLamaPage() {
         <EmptyState
           icon={FileSpreadsheet}
           title="Belum ada data pengurus lama"
-          description="Unggah file Excel (.xlsx) rekap pengurus lama untuk mulai memantau siapa saja yang belum masuk ke kandidat anggota terbaru."
+          description={
+            isAdmin
+              ? "Unggah file Excel (.xlsx) rekap pengurus lama untuk mulai memantau siapa saja yang belum masuk ke kandidat anggota terbaru."
+              : "Admin belum mengunggah data pengurus periode sebelumnya."
+          }
           action={
-            <Button onClick={() => setImportOpen(true)}>
-              <Upload className="mr-2 h-4 w-4" />
-              Import File Excel Sekarang
-            </Button>
+            isAdmin ? (
+              <Button onClick={() => setImportOpen(true)}>
+                <Upload className="mr-2 h-4 w-4" />
+                Import File Excel Sekarang
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -875,7 +931,7 @@ export default function PengurusLamaPage() {
                                       Setor
                                     </Button>
                                   )}
-                                {isExcelFallback && (
+                                {isAdmin && isExcelFallback && (
                                   <>
                                     <Button
                                       size="sm"
@@ -917,25 +973,24 @@ export default function PengurusLamaPage() {
                     return (
                       <div
                         key={item.id}
-                        className="space-y-2.5 rounded-lg border p-3.5 text-sm"
+                        className="space-y-2.5 rounded-lg border bg-card p-3.5 text-sm"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold">
-                              <span className="mr-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-                                #{rowNumber}
-                              </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                              #{rowNumber}
+                            </span>
+                            <p className="font-semibold leading-snug break-words">
                               {item.nama}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              NIS: {item.nis} • {item.oldUnit || "-"}
-                            </p>
                           </div>
-                          <MatchStatusBadge status={item.matchStatus} />
+                          <p className="text-xs text-muted-foreground break-words">
+                            NIS: {item.nis} • {item.oldUnit || "-"}
+                          </p>
                         </div>
 
                         {item.matchedProposals.length > 0 && (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-muted-foreground break-words">
                             Kabinet:{" "}
                             {item.matchedProposals
                               .map((p) => p.cabinetName)
@@ -943,52 +998,58 @@ export default function PengurusLamaPage() {
                           </p>
                         )}
 
-                        {isExcelFallback && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <FollowUpBadge status={item.followUpStatus} />
-                            {item.followUpNote && (
-                              <span className="text-xs text-muted-foreground">
-                                {item.followUpNote}
-                              </span>
+                        {isExcelFallback &&
+                          (item.followUpStatus !== "BELUM_DITENTUKAN" ||
+                            item.followUpNote) && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <FollowUpBadge status={item.followUpStatus} />
+                              {item.followUpNote && (
+                                <span className="text-xs text-muted-foreground break-words">
+                                  {item.followUpNote}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                          <MatchStatusBadge status={item.matchStatus} />
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {canNominate &&
+                              (item.matchStatus === "UNASSIGNED" ||
+                                item.matchStatus === "REJECTED") && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 text-xs"
+                                  onClick={() => openNominateDialog(item)}
+                                >
+                                  <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                                  Setor
+                                </Button>
+                              )}
+                            {isAdmin && isExcelFallback && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-8 px-2 text-xs"
+                                  onClick={() => openEditDialog(item)}
+                                >
+                                  <Pencil className="mr-1 h-3.5 w-3.5" />
+                                  Tandai
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  onClick={() => handleDeleteOne(item)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
                           </div>
-                        )}
-
-                        <div className="flex flex-wrap justify-end gap-1.5 border-t pt-2">
-                          {canNominate &&
-                            (item.matchStatus === "UNASSIGNED" ||
-                              item.matchStatus === "REJECTED") && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs"
-                                onClick={() => openNominateDialog(item)}
-                              >
-                                <UserPlus className="mr-1.5 h-3.5 w-3.5" />
-                                Setor Kandidat
-                              </Button>
-                            )}
-                          {isExcelFallback && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 text-xs"
-                                onClick={() => openEditDialog(item)}
-                              >
-                                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                                Keterangan
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 text-xs text-destructive hover:text-destructive"
-                                onClick={() => handleDeleteOne(item)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </>
-                          )}
                         </div>
                       </div>
                     );
@@ -1204,21 +1265,27 @@ export default function PengurusLamaPage() {
           <form onSubmit={handleNominateSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label>Kabinet Tujuan</Label>
-              <Select
-                value={nominateCabinetId}
-                onValueChange={setNominateCabinetId}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih kabinet..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {(activePeriod?.memberCabinets ?? []).map((cab) => (
-                    <SelectItem key={cab.id} value={cab.id}>
-                      {cab.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {isAdmin ? (
+                <Select
+                  value={nominateCabinetId}
+                  onValueChange={setNominateCabinetId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Pilih kabinet..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(activePeriod?.memberCabinets ?? []).map((cab) => (
+                      <SelectItem key={cab.id} value={cab.id}>
+                        {cab.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
+                  {coordinatorCabinet?.name || "Kabinet tidak ditemukan"}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

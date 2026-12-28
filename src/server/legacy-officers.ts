@@ -54,6 +54,7 @@ export interface LegacyOfficersOverview {
     memberCabinets: {
       id: string;
       name: string;
+      divisionId: string;
       memberQuota: number | null;
     }[];
   } | null;
@@ -266,6 +267,7 @@ export async function getLegacyOfficersOverview(filters?: {
             select: {
               id: true,
               name: true,
+              divisionId: true,
               hasMembers: true,
               memberQuota: true,
               headIdSantri: true,
@@ -294,6 +296,7 @@ export async function getLegacyOfficersOverview(filters?: {
             select: {
               id: true,
               name: true,
+              divisionId: true,
               hasMembers: true,
               memberQuota: true,
               headIdSantri: true,
@@ -538,6 +541,7 @@ export async function getLegacyOfficersOverview(filters?: {
             .map((c) => ({
               id: c.id,
               name: c.name,
+              divisionId: c.divisionId,
               memberQuota: c.memberQuota,
             })),
         }

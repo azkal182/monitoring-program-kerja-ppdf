@@ -29,7 +29,10 @@ const VALID_FOLLOWUP_STATUSES = new Set<string>([
 
 export async function GET(request: NextRequest) {
   try {
-    const authResult = await requireManagementRole([Role.ADMIN]);
+    const authResult = await requireManagementRole([
+      Role.ADMIN,
+      Role.KOORDINATOR,
+    ]);
     if (authResult.error) return authResult.error;
 
     const { searchParams } = new URL(request.url);

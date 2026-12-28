@@ -1236,33 +1236,24 @@ export default function KepengurusanPage() {
                           return (
                           <div
                             key={item.id}
-                            className="space-y-2 rounded-lg border p-3.5 text-sm"
+                            className="space-y-2 rounded-lg border bg-card p-3.5 text-sm"
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="font-semibold">
-                                  <span className="mr-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-                                    #{rowNumber}
-                                  </span>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                                  #{rowNumber}
+                                </span>
+                                <p className="font-semibold leading-snug break-words">
                                   {item.nama}
                                 </p>
-                                <p className="text-xs text-muted-foreground">
-                                  NIS: {item.nis} •{" "}
-                                  {positionLabel(item.positionType)}
-                                  {item.cabinetName
-                                    ? ` (${item.cabinetName})`
-                                    : ""}
-                                </p>
                               </div>
-                              {item.isActive ? (
-                                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-xs">
-                                  Aktif
-                                </Badge>
-                              ) : (
-                                <Badge variant="secondary" className="text-xs">
-                                  Keluar
-                                </Badge>
-                              )}
+                              <p className="text-xs text-muted-foreground break-words">
+                                NIS: {item.nis} •{" "}
+                                {positionLabel(item.positionType)}
+                                {item.cabinetName
+                                  ? ` (${item.cabinetName})`
+                                  : ""}
+                              </p>
                             </div>
 
                             <div className="space-y-1 border-t pt-2 text-xs text-muted-foreground">
@@ -1276,16 +1267,30 @@ export default function KepengurusanPage() {
                                 WIB
                               </p>
                               {item.entryNote && (
-                                <p>Catatan masuk: {item.entryNote}</p>
+                                <p className="break-words">
+                                  Catatan masuk: {item.entryNote}
+                                </p>
                               )}
                               {!item.isActive && (
-                                <p className="text-destructive">
+                                <p className="text-destructive break-words">
                                   <strong>Keluar:</strong>{" "}
                                   {item.exitReason || "-"}
                                   {item.endedAt
                                     ? ` (${formatInJakarta(item.endedAt, "dd MMM yyyy, HH:mm")} WIB)`
                                     : ""}
                                 </p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between border-t pt-2">
+                              {item.isActive ? (
+                                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-xs">
+                                  Aktif Menjabat
+                                </Badge>
+                              ) : (
+                                <Badge variant="secondary" className="text-xs">
+                                  Sudah Keluar
+                                </Badge>
                               )}
                             </div>
                           </div>

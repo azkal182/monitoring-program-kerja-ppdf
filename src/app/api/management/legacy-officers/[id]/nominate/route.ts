@@ -17,14 +17,20 @@ import {
   requireManagementRole,
 } from "@/server/management";
 import { findExternalStudentByNis, SidafaApiError } from "@/server/sidafa";
+import { getKepengurusanTargetPeriod } from "@/server/period-context";
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireManagementRole([Role.ADMIN]);
+    const authResult = await requireManagementRole([
+      Role.ADMIN,
+      Role.KOORDINATOR,
+    ]);
     if (authResult.error) return authResult.error;
+
+    const isAdmin = authResult.user.role === Role.ADMIN;
 
     const { id } = await params;
     const body = await request.json();
@@ -66,19 +72,49 @@ export async function POST(
     }
 
     const { cabinetId, proposalNote, directApprove } = parsed.data;
+    const shouldApproveNow = isAdmin && directApprove;
 
     const created = await prisma.$transaction(async (tx) => {
-      const activePeriod = await tx.managementPeriod.findFirst({
-        where: { isActive: true },
-      });
+      const targetPeriodInfo = await getKepengurusanTargetPeriod();
+      const activePeriod = targetPeriodInfo
+        ? await tx.managementPeriod.findUnique({
+            where: { id: targetPeriodInfo.id },
+          })
+        : null;
       if (!activePeriod) {
         throw new ManagementError("Belum ada periode kepengurusan aktif", 404);
       }
       assertPeriodNotRatified(activePeriod);
 
-      const targetCabinet = await tx.periodCabinet.findFirst({
-        where: { id: cabinetId, periodId: activePeriod.id },
-      });
+      if (!isAdmin && activePeriod.isSubmissionLocked) {
+        throw new ManagementError(
+          "Setoran kandidat sedang dikunci oleh Admin untuk Rapat Konsolidasi",
+          403
+        );
+      }
+
+      let targetCabinet;
+      if (isAdmin) {
+        if (!cabinetId) {
+          throw new ManagementError("Kabinet tujuan wajib dipilih", 400);
+        }
+        targetCabinet = await tx.periodCabinet.findFirst({
+          where: { id: cabinetId, periodId: activePeriod.id },
+        });
+      } else {
+        if (!authResult.user.divisionId) {
+          throw new ManagementError(
+            "Akun koordinator belum terhubung ke departemen/kabinet",
+            403
+          );
+        }
+        targetCabinet = await tx.periodCabinet.findFirst({
+          where: {
+            periodId: activePeriod.id,
+            divisionId: authResult.user.divisionId,
+          },
+        });
+      }
       if (!targetCabinet) {
         throw new ManagementError(
           "Kabinet tidak ditemukan pada periode aktif",
@@ -110,7 +146,7 @@ export async function POST(
 
       if (
         existingInSameCabinet &&
-        !(directApprove && existingInSameCabinet.status === CandidateStatus.REJECTED)
+        !(shouldApproveNow && existingInSameCabinet.status === CandidateStatus.REJECTED)
       ) {
         throw new ManagementError(
           `${student.nama} sudah ada di daftar kandidat ${targetCabinet.name}`,
@@ -155,10 +191,10 @@ export async function POST(
               boyong: student.boyong,
               proposalNote: defaultNote,
               submittedById: authResult.user.id,
-              status: directApprove
+              status: shouldApproveNow
                 ? CandidateStatus.APPROVED
                 : CandidateStatus.PENDING,
-              ...(directApprove && {
+              ...(shouldApproveNow && {
                 decidedAt: new Date(),
                 decidedById: authResult.user.id,
                 decisionReason: defaultNote,
@@ -169,7 +205,7 @@ export async function POST(
             },
           });
 
-      if (directApprove) {
+      if (shouldApproveNow) {
         await tx.consolidationCandidate.updateMany({
           where: {
             periodId: activePeriod.id,

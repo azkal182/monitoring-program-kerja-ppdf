@@ -78,11 +78,10 @@ export const authConfig = {
         return Response.redirect(new URL("/dashboard", nextUrl));
       }
 
-      // KOORDINATOR cannot access Admin-only Konsolidasi or Pengurus Lama pages
+      // KOORDINATOR cannot access Admin-only Konsolidasi page
       if (
         userRole === "KOORDINATOR" &&
-        (pathname.startsWith("/dashboard/kepengurusan/konsolidasi") ||
-          pathname.startsWith("/dashboard/kepengurusan/pengurus-lama"))
+        pathname.startsWith("/dashboard/kepengurusan/konsolidasi")
       ) {
         return Response.redirect(
           new URL("/dashboard/kepengurusan", nextUrl)
