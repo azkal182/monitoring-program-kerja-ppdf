@@ -116,6 +116,7 @@ export function useLegacyOfficers(params?: {
       return res.json();
     },
     enabled: params?.enabled ?? true,
+    placeholderData: (prev) => prev,
   });
 }
 

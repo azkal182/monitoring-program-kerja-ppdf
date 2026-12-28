@@ -35,6 +35,7 @@ import {
   type LegacyOfficerItem,
 } from "@/hooks/use-legacy-officers";
 import { useSubmitCandidate } from "@/hooks/use-management";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useProjectorMode } from "@/hooks/use-projector-mode";
 import { useConfirmation } from "@/contexts/confirmation-context";
 import { PageContent } from "@/components/dashboard/page-content";
@@ -188,16 +189,18 @@ export default function PengurusLamaPage() {
   >("ALL");
   const [unitFilter, setUnitFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery.trim(), 300);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
-  const { data, isLoading, isError, error, refetch } = useLegacyOfficers({
-    matchStatus: matchFilter,
-    followUpStatus: followUpFilter,
-    oldUnit: unitFilter,
-    search: searchQuery,
-    enabled: canAccess,
-  });
+  const { data, isLoading, isFetching, isError, error, refetch } =
+    useLegacyOfficers({
+      matchStatus: matchFilter,
+      followUpStatus: followUpFilter,
+      oldUnit: unitFilter,
+      search: debouncedSearch,
+      enabled: canAccess,
+    });
 
   const importMutation = useImportLegacyOfficers();
   const updateMutation = useUpdateLegacyOfficer();
@@ -454,7 +457,7 @@ export default function PengurusLamaPage() {
     }
   }
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return <LoadingState label="Memuat pendataan pengurus lama..." />;
   }
 
@@ -770,8 +773,11 @@ export default function PengurusLamaPage() {
                     setSearchQuery(e.target.value);
                     setPage(1);
                   }}
-                  className="h-9 pl-8"
+                  className="h-9 pl-8 pr-8"
                 />
+                {isFetching && (
+                  <Loader2 className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
+                )}
               </div>
 
               <Select
