@@ -25,6 +25,10 @@ import {
   Download,
   Rocket,
   ClipboardList,
+  ChevronDown,
+  FileText,
+  ClipboardCheck,
+  UserCog,
 } from "lucide-react";
 
 import {
@@ -66,6 +70,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -555,16 +567,67 @@ export default function KepengurusanPage() {
                   </Button>
                 )}
                 {isAdmin && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      window.location.href = `/api/management/periods/${detail.id}/coordinators/export`;
-                    }}
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    Export PDF Koordinator
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="outline">
+                        <Download className="mr-2 h-4 w-4" />
+                        Export PDF
+                        <ChevronDown className="ml-1.5 h-3.5 w-3.5 opacity-70" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-64">
+                      <DropdownMenuLabel>
+                        Pilih Dokumen PDF
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          window.location.href = `/api/management/periods/${detail.id}/structure/export`;
+                        }}
+                      >
+                        <FileText className="mr-2 h-4 w-4 text-teal-600" />
+                        <div className="flex flex-col">
+                          <span className="font-medium">
+                            Struktur &amp; Kuota
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Kabinet &amp; anggota (tanpa Ketua Pondok)
+                          </span>
+                        </div>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          window.location.href = `/api/management/periods/${detail.id}/attendance/export`;
+                        }}
+                      >
+                        <ClipboardCheck className="mr-2 h-4 w-4 text-emerald-600" />
+                        <div className="flex flex-col">
+                          <span className="font-medium">
+                            Daftar Hadir / Absensi
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Anggota aktif (tanpa Ketua Pondok &amp; Kabinet)
+                          </span>
+                        </div>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          window.location.href = `/api/management/periods/${detail.id}/coordinators/export`;
+                        }}
+                      >
+                        <UserCog className="mr-2 h-4 w-4 text-muted-foreground" />
+                        <div className="flex flex-col">
+                          <span className="font-medium">
+                            Koordinator &amp; Username
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Daftar akun koordinator kabinet
+                          </span>
+                        </div>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
                 {isAdmin && detail.isActive && !detail.isRatified && (
                   <Button
