@@ -10,6 +10,7 @@ import type {
   MidtermJoinInput,
   RatifyPeriodInput,
   SubmitCandidateInput,
+  TransferMemberInput,
   UpdatePeriodCabinetInput,
   UpdatePeriodInput,
 } from "@/lib/validations/management";
@@ -455,6 +456,46 @@ export function useMidtermExit() {
         return parseError(res, "Gagal mencatat pengurus keluar");
       }
       return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["management-periods"] });
+      queryClient.invalidateQueries({ queryKey: ["management-period"] });
+      queryClient.invalidateQueries({ queryKey: ["management-candidates"] });
+      queryClient.invalidateQueries({ queryKey: ["sidafa-students"] });
+      queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
+    },
+  });
+}
+
+export function useTransferMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      periodId,
+      ...data
+    }: TransferMemberInput & { periodId: string }) => {
+      const res = await fetch(
+        `/api/management/periods/${periodId}/transfer-member`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      );
+      if (!res.ok) {
+        return parseError(res, "Gagal memindahkan anggota ke kabinet tujuan");
+      }
+      return res.json() as Promise<{
+        ok: boolean;
+        mode:
+          | "APPROVED_TRANSFER"
+          | "PENDING_TRANSFER_AND_APPROVE"
+          | "PENDING_MOVE";
+        studentName: string;
+        fromCabinetName: string;
+        toCabinetName: string;
+        targetCabinetId: string;
+      }>;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["management-periods"] });

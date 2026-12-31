@@ -126,6 +126,13 @@ export const midtermExitSchema = z.object({
     .max(500),
 });
 
+export const transferMemberSchema = z.object({
+  candidateId: z.string().trim().min(1, "Kandidat/anggota wajib dipilih"),
+  targetCabinetId: z.string().trim().min(1, "Kabinet tujuan wajib dipilih"),
+  reason: z.string().trim().max(500).optional(),
+  approveInTarget: z.boolean().optional().default(true),
+});
+
 export const updateLegacyOfficerSchema = z.object({
   nama: z.string().trim().min(2, "Nama minimal 2 karakter").max(200).optional(),
   oldUnit: z.string().trim().max(150).nullable().optional(),
@@ -171,3 +178,4 @@ export type BulkApproveCabinetInput = z.input<typeof bulkApproveCabinetSchema>;
 export type RatifyPeriodInput = z.input<typeof ratifyPeriodSchema>;
 export type MidtermJoinInput = z.input<typeof midtermJoinSchema>;
 export type MidtermExitInput = z.input<typeof midtermExitSchema>;
+export type TransferMemberInput = z.input<typeof transferMemberSchema>;

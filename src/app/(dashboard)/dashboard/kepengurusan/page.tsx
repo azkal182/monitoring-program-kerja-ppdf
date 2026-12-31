@@ -29,6 +29,7 @@ import {
   FileText,
   ClipboardCheck,
   UserCog,
+  ArrowRightLeft,
 } from "lucide-react";
 
 import {
@@ -95,6 +96,10 @@ import {
   MidtermExitDialog,
   type MidtermExitTarget,
 } from "@/components/kepengurusan/midterm-exit-dialog";
+import {
+  TransferMemberDialog,
+  type TransferMemberTarget,
+} from "@/components/kepengurusan/transfer-member-dialog";
 
 type PickerTarget =
   | { type: "leader" }
@@ -182,6 +187,8 @@ export default function KepengurusanPage() {
     useState<PeriodCabinetDetail | null>(null);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [exitTarget, setExitTarget] = useState<MidtermExitTarget | null>(null);
+  const [transferTarget, setTransferTarget] =
+    useState<TransferMemberTarget | null>(null);
 
   const isViewingActive = Boolean(detail?.isActive);
   const canManageOfficers = isAdmin && isViewingActive;
@@ -478,11 +485,13 @@ export default function KepengurusanPage() {
       ) : (
         <>
           {/* Period Banner & Actions */}
-          <Card className="border-primary/20">
-            <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:items-center lg:justify-between">
-              <div className="space-y-1">
+          <Card className="min-w-0 overflow-hidden border-primary/20">
+            <CardContent className="flex min-w-0 flex-col gap-4 pt-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-semibold">{detail.name}</h2>
+                  <h2 className="break-words text-xl font-semibold">
+                    {detail.name}
+                  </h2>
                   {detail.status === "OPERATIONAL" ? (
                     <Badge className="bg-emerald-600 hover:bg-emerald-600">
                       <Rocket className="mr-1 h-3 w-3" />
@@ -740,27 +749,29 @@ export default function KepengurusanPage() {
             onValueChange={(v) => setActiveTab(v as "structure" | "history")}
             className="space-y-4"
           >
-            <TabsList>
-              <TabsTrigger value="structure" className="gap-2">
-                <Users className="h-4 w-4" />
-                Pengurus Aktif
+            <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
+              <TabsTrigger value="structure" className="gap-1.5 text-xs sm:gap-2 sm:text-sm">
+                <Users className="h-4 w-4 shrink-0" />
+                <span className="truncate">Pengurus Aktif</span>
               </TabsTrigger>
-              <TabsTrigger value="history" className="gap-2">
-                <History className="h-4 w-4" />
-                Riwayat Pengurus ({detail.officerHistory.length})
+              <TabsTrigger value="history" className="gap-1.5 text-xs sm:gap-2 sm:text-sm">
+                <History className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  Riwayat ({detail.officerHistory.length})
+                </span>
               </TabsTrigger>
             </TabsList>
 
             {/* TAB 1: PENGURUS AKTIF */}
             <TabsContent value="structure" className="space-y-6">
               {/* Level 1: Ketua Pondok */}
-              <Card>
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
                       <Crown className="h-5 w-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <CardTitle className="text-lg">Ketua Pondok</CardTitle>
                       <CardDescription>
                         Pimpinan tertinggi yang sedang aktif menjabat pada
@@ -876,15 +887,18 @@ export default function KepengurusanPage() {
                     }
                   />
                 ) : (
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {detail.cabinets.map((cabinet) => (
-                      <Card key={cabinet.id} className="flex flex-col">
+                      <Card
+                        key={cabinet.id}
+                        className="flex min-w-0 flex-col overflow-hidden"
+                      >
                         <CardHeader className="pb-3">
                           <div className="flex items-start justify-between gap-2">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Building2 className="h-4 w-4 text-primary" />
-                                <CardTitle className="text-base">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start gap-2">
+                                <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                <CardTitle className="break-words text-base leading-snug">
                                   {cabinet.name}
                                 </CardTitle>
                               </div>
@@ -918,7 +932,7 @@ export default function KepengurusanPage() {
                             </div>
 
                             {canManageCabinets && (
-                              <div className="flex items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1">
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -945,16 +959,16 @@ export default function KepengurusanPage() {
                           </div>
                         </CardHeader>
 
-                        <CardContent className="flex-1 space-y-4">
+                        <CardContent className="min-w-0 flex-1 space-y-4">
                           {/* Ketua Kabinet */}
-                          <div className="rounded-lg border bg-muted/20 p-3">
+                          <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                <ShieldCheck className="h-3.5 w-3.5" />
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                                 Ketua Kabinet
                               </span>
                               {canManageOfficers && (
-                                <div className="flex items-center gap-1">
+                                <div className="flex flex-wrap items-center gap-1">
                                   <Button
                                     size="sm"
                                     variant="ghost"
@@ -990,19 +1004,19 @@ export default function KepengurusanPage() {
                             </div>
 
                             {cabinet.headName ? (
-                              <div className="mt-1.5 flex items-center justify-between gap-2">
-                                <div className="space-y-0.5">
-                                  <p className="text-sm font-semibold">
+                              <div className="mt-1.5 flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <p className="break-words text-sm font-semibold">
                                     {cabinet.headName}
                                   </p>
-                                  <p className="text-xs text-muted-foreground">
+                                  <p className="break-words text-xs text-muted-foreground">
                                     NIS: {cabinet.headNis} • ID:{" "}
                                     {cabinet.headIdSantri}
                                   </p>
                                 </div>
                                 <Badge
                                   variant="outline"
-                                  className="border-emerald-300 text-[11px] text-emerald-700 dark:text-emerald-300"
+                                  className="shrink-0 border-emerald-300 text-[11px] text-emerald-700 dark:text-emerald-300"
                                 >
                                   Aktif
                                 </Badge>
@@ -1016,17 +1030,17 @@ export default function KepengurusanPage() {
 
                           {/* Anggota Kabinet Aktif */}
                           {cabinet.hasMembers ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between">
+                            <div className="min-w-0 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                  <Users className="h-3.5 w-3.5" />
+                                  <Users className="h-3.5 w-3.5 shrink-0" />
                                   Anggota Aktif ({cabinet.members.length})
                                 </span>
                                 {canManageOfficers && (
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    className="h-7 px-2 text-xs"
+                                    className="h-7 shrink-0 px-2 text-xs"
                                     onClick={() =>
                                       setPickerTarget({
                                         type: "direct_member",
@@ -1036,7 +1050,7 @@ export default function KepengurusanPage() {
                                   >
                                     <UserPlus className="mr-1 h-3.5 w-3.5" />
                                     {detail.isRatified
-                                      ? "Tambah Anggota (Susulan)"
+                                      ? "Tambah Susulan"
                                       : "Tambah Anggota"}
                                   </Button>
                                 )}
@@ -1047,15 +1061,15 @@ export default function KepengurusanPage() {
                                   Belum ada anggota aktif.
                                 </p>
                               ) : (
-                                <div className="divide-y rounded-md border">
+                                <div className="divide-y overflow-hidden rounded-md border">
                                   {cabinet.members.map((member, index) => (
                                     <div
                                       key={member.id}
-                                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                                      className="flex items-start justify-between gap-2 px-3 py-2 text-sm sm:items-center"
                                     >
-                                      <div className="min-w-0">
+                                      <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-1.5">
-                                          <span className="text-xs text-muted-foreground">
+                                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                                             {index + 1}.
                                           </span>
                                           <span className="truncate font-medium">
@@ -1069,23 +1083,44 @@ export default function KepengurusanPage() {
                                         </p>
                                       </div>
                                       {canManageOfficers && (
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
-                                          onClick={() =>
-                                            setExitTarget({
-                                              positionType: "ANGGOTA",
-                                              cabinetId: cabinet.id,
-                                              candidateId: member.id,
-                                              officerName: member.nama,
-                                              positionLabel: `Anggota ${cabinet.name}`,
-                                            })
-                                          }
-                                          title="Catat keluar / keluarkan anggota"
-                                        >
-                                          <UserMinus className="h-3.5 w-3.5" />
-                                        </Button>
+                                        <div className="flex shrink-0 items-center gap-0.5">
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-7 w-7 text-muted-foreground hover:text-primary"
+                                            onClick={() =>
+                                              setTransferTarget({
+                                                candidateId: member.id,
+                                                nama: member.nama,
+                                                nis: member.nis,
+                                                currentCabinetId: cabinet.id,
+                                                currentCabinetName:
+                                                  cabinet.name,
+                                                status: "APPROVED",
+                                              })
+                                            }
+                                            title="Pindahkan ke kabinet lain"
+                                          >
+                                            <ArrowRightLeft className="h-3.5 w-3.5" />
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-7 w-7 text-destructive hover:text-destructive"
+                                            onClick={() =>
+                                              setExitTarget({
+                                                positionType: "ANGGOTA",
+                                                cabinetId: cabinet.id,
+                                                candidateId: member.id,
+                                                officerName: member.nama,
+                                                positionLabel: `Anggota ${cabinet.name}`,
+                                              })
+                                            }
+                                            title="Catat keluar / keluarkan anggota"
+                                          >
+                                            <UserMinus className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </div>
                                       )}
                                     </div>
                                   ))}
@@ -1399,6 +1434,22 @@ export default function KepengurusanPage() {
             }}
             periodId={detail.id}
             target={exitTarget}
+          />
+
+          <TransferMemberDialog
+            open={Boolean(transferTarget)}
+            onOpenChange={(open) => {
+              if (!open) setTransferTarget(null);
+            }}
+            periodId={detail.id}
+            target={transferTarget}
+            cabinets={detail.cabinets.map((c) => ({
+              id: c.id,
+              name: c.name,
+              hasMembers: c.hasMembers,
+              approvedCount: c.stats.approvedCount,
+              memberQuota: c.memberQuota,
+            }))}
           />
 
           <SidafaStudentPickerDialog

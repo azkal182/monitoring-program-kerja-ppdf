@@ -49,6 +49,10 @@ import { DataPagination } from "@/components/shared/data-pagination";
 import { buildPaginatedResponse } from "@/lib/pagination";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { RatifyPeriodDialog } from "@/components/kepengurusan/ratify-period-dialog";
+import {
+  TransferMemberDialog,
+  type TransferMemberTarget,
+} from "@/components/kepengurusan/transfer-member-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -120,6 +124,8 @@ export default function RapatKonsolidasiPage() {
   const [rejectTarget, setRejectTarget] =
     useState<CandidateWithConflict | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [transferTarget, setTransferTarget] =
+    useState<TransferMemberTarget | null>(null);
 
   const unresolvedConflictStudentsCount = useMemo(() => {
     if (!data) return 0;
@@ -1107,6 +1113,25 @@ export default function RapatKonsolidasiPage() {
                                     <Button
                                       size="sm"
                                       variant="outline"
+                                      disabled={isMutating}
+                                      onClick={() =>
+                                        setTransferTarget({
+                                          candidateId: candidate.id,
+                                          nama: candidate.nama,
+                                          nis: candidate.nis,
+                                          currentCabinetId: candidate.cabinetId,
+                                          currentCabinetName:
+                                            selectedCabinet?.name ?? "",
+                                          status: "PENDING",
+                                        })
+                                      }
+                                    >
+                                      <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
+                                      Pindah
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
                                       className="text-destructive hover:text-destructive"
                                       disabled={isMutating}
                                       onClick={() => {
@@ -1159,15 +1184,38 @@ export default function RapatKonsolidasiPage() {
                                 )}
 
                                 {candidate.status === "APPROVED" && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={isMutating}
-                                    onClick={() => handleResetPending(candidate)}
-                                  >
-                                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                                    Batalkan Penetapan
-                                  </Button>
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={isMutating}
+                                      onClick={() =>
+                                        setTransferTarget({
+                                          candidateId: candidate.id,
+                                          nama: candidate.nama,
+                                          nis: candidate.nis,
+                                          currentCabinetId: candidate.cabinetId,
+                                          currentCabinetName:
+                                            selectedCabinet?.name ?? "",
+                                          status: "APPROVED",
+                                        })
+                                      }
+                                    >
+                                      <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
+                                      Pindah Kabinet
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={isMutating}
+                                      onClick={() =>
+                                        handleResetPending(candidate)
+                                      }
+                                    >
+                                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                                      Batalkan Penetapan
+                                    </Button>
+                                  </>
                                 )}
                               </div>
                             )}
@@ -1319,6 +1367,21 @@ export default function RapatKonsolidasiPage() {
           setActiveCabinetId(cabinetId);
           setPage(1);
         }}
+      />
+      <TransferMemberDialog
+        open={Boolean(transferTarget)}
+        onOpenChange={(open) => {
+          if (!open) setTransferTarget(null);
+        }}
+        periodId={data.id}
+        target={transferTarget}
+        cabinets={data.cabinets.map((c) => ({
+          id: c.id,
+          name: c.name,
+          hasMembers: c.hasMembers,
+          approvedCount: c.stats.approvedCount,
+          memberQuota: c.memberQuota,
+        }))}
       />
     </div>
   );
