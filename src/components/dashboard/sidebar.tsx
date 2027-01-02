@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
   CheckSquare,
   CalendarDays,
+  ClipboardCheck,
 } from "lucide-react";
 
 import { usePushNotifications } from "@/hooks/use-push-notifications";
@@ -100,6 +101,12 @@ const navigationGroups: NavigationGroup[] = [
         href: "/dashboard/users",
         icon: Users,
         adminOnly: true,
+      },
+      {
+        name: "Rapat Program Kerja (RPK)",
+        href: "/dashboard/rpk",
+        icon: ClipboardCheck,
+        roles: ["ADMIN", "KOORDINATOR"],
       },
       {
         name: "Program Kerja",

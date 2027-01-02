@@ -9,7 +9,8 @@ export type ManagementEventType =
   | "period_ratified"
   | "period_unratified"
   | "midterm_changed"
-  | "legacy_updated";
+  | "legacy_updated"
+  | "rpk_updated";
 
 export interface ManagementRealtimeEvent {
   type: ManagementEventType;

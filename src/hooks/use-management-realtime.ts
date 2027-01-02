@@ -28,6 +28,7 @@ export function useManagementRealtime(options?: { enabled?: boolean }) {
         queryClient.invalidateQueries({ queryKey: ["management-periods"] });
         queryClient.invalidateQueries({ queryKey: ["legacy-officers"] });
         queryClient.invalidateQueries({ queryKey: ["system-period-state"] });
+        queryClient.invalidateQueries({ queryKey: ["rpk-workspace"] });
       }, 250);
     };
 
