@@ -23,6 +23,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   CalendarCheck2,
+  Award,
 } from "lucide-react";
 
 import { usePushNotifications } from "@/hooks/use-push-notifications";
@@ -79,6 +80,12 @@ const navigationGroups: NavigationGroup[] = [
         name: "Monitoring",
         href: "/dashboard/monitoring",
         icon: BarChart3,
+      },
+      {
+        name: "Evaluasi Bulanan",
+        href: "/dashboard/evaluasi",
+        icon: Award,
+        roles: ["ADMIN", "KOORDINATOR"],
       },
       {
         name: "Laporan Hari Ini",
