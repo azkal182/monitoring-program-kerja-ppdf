@@ -22,6 +22,7 @@ import {
   CheckSquare,
   CalendarDays,
   ClipboardCheck,
+  CalendarCheck2,
 } from "lucide-react";
 
 import { usePushNotifications } from "@/hooks/use-push-notifications";
@@ -106,6 +107,12 @@ const navigationGroups: NavigationGroup[] = [
         name: "Rapat Program Kerja (RPK)",
         href: "/dashboard/rpk",
         icon: ClipboardCheck,
+        roles: ["ADMIN", "KOORDINATOR"],
+      },
+      {
+        name: "Validasi Bulanan",
+        href: "/dashboard/validasi-bulanan",
+        icon: CalendarCheck2,
         roles: ["ADMIN", "KOORDINATOR"],
       },
       {

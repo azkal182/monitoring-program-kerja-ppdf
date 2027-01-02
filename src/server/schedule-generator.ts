@@ -1,5 +1,9 @@
 import prisma from "@/lib/prisma";
-import { ScheduleType } from "@/generated/prisma/enums";
+import {
+  MonthlyOverrideStatus,
+  RpkApprovalStatus,
+  ScheduleType,
+} from "@/generated/prisma/enums";
 import { getOperationalPeriod } from "@/server/period-context";
 
 import {
@@ -16,54 +20,104 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
   }
 
   const dayOfWeek = getJakartaDayIndex(date);
+  const year = Number(formatInJakarta(date, "yyyy"));
+  const month = Number(formatInJakarta(date, "M"));
   const dayOfMonth = Number(formatInJakarta(date, "d"));
   const dateKey = getJakartaDateKey(date);
   const dateUtc = startOfJakartaDayUtc(date);
 
-  const existingSchedules = await prisma.scheduleInstance.findMany({
-    where: { date: dateUtc },
-    select: { programId: true },
-  });
+  const [existingSchedules, cycle, programs] = await Promise.all([
+    prisma.scheduleInstance.findMany({
+      where: { date: dateUtc },
+      select: { programId: true },
+    }),
+    prisma.monthlyValidationCycle.findUnique({
+      where: {
+        periodId_year_month: {
+          periodId: operationalPeriod.id,
+          year,
+          month,
+        },
+      },
+      include: {
+        overrides: true,
+      },
+    }),
+    prisma.program.findMany({
+      where: {
+        isActive: true,
+        rpkStatus: RpkApprovalStatus.APPROVED,
+        periodId: operationalPeriod.id,
+        division: { isActive: true },
+      },
+    }),
+  ]);
+
   const existingProgramIds = new Set(
     existingSchedules.map((schedule) => schedule.programId)
   );
 
-  const programs = await prisma.program.findMany({
-    where: {
-      isActive: true,
-      periodId: operationalPeriod.id,
-      division: { isActive: true },
-      OR: [
-        {
-          scheduleType: ScheduleType.DAILY,
-          scheduleDays: { has: dayOfWeek },
-        },
-        {
-          scheduleType: ScheduleType.WEEKLY,
-          scheduleDays: { has: dayOfWeek },
-        },
-        {
-          scheduleType: ScheduleType.MONTHLY,
-          scheduleMonthDays: { has: dayOfMonth },
-        },
-        {
-          scheduleType: ScheduleType.CUSTOM,
-        },
-      ],
-    },
-  });
+  const overrideMap = new Map(
+    (cycle?.overrides ?? []).map((ov) => [ov.programId, ov])
+  );
 
   const createData: { programId: string; date: Date }[] = [];
 
   for (const program of programs) {
     if (existingProgramIds.has(program.id)) continue;
 
-    if (program.scheduleType === ScheduleType.CUSTOM) {
-      const isToday = program.customDates.some(
-        (customDate) => getJakartaDateKey(customDate) === dateKey
-      );
-      if (!isToday) continue;
+    const override = overrideMap.get(program.id);
+    // Respect forward-only effectiveFrom for mid-month adjustments
+    const overrideApplies =
+      override &&
+      (!override.effectiveFrom ||
+        dateUtc.getTime() >= startOfJakartaDayUtc(override.effectiveFrom).getTime());
+
+    // Skip paused programs for this month
+    if (overrideApplies && override.status === MonthlyOverrideStatus.PAUSED) {
+      continue;
     }
+
+    const effectiveDays =
+      overrideApplies &&
+      override.status === MonthlyOverrideStatus.ADJUSTED &&
+      override.overrideDays.length > 0
+        ? override.overrideDays
+        : program.scheduleDays;
+
+    const effectiveMonthDays =
+      overrideApplies &&
+      override.status === MonthlyOverrideStatus.ADJUSTED &&
+      override.overrideMonthDays.length > 0
+        ? override.overrideMonthDays
+        : program.scheduleMonthDays;
+
+    const effectiveCustomDates =
+      overrideApplies &&
+      (override.status === MonthlyOverrideStatus.ADJUSTED ||
+        override.status === MonthlyOverrideStatus.ADDED_INCIDENTAL) &&
+      override.overrideCustomDates.length > 0
+        ? override.overrideCustomDates
+        : program.customDates;
+
+    let shouldRun = false;
+    switch (program.scheduleType) {
+      case ScheduleType.DAILY:
+      case ScheduleType.WEEKLY:
+        shouldRun = effectiveDays.includes(dayOfWeek);
+        break;
+      case ScheduleType.MONTHLY:
+        shouldRun = effectiveMonthDays.includes(dayOfMonth);
+        break;
+      case ScheduleType.CUSTOM:
+      case ScheduleType.INCIDENTAL:
+        shouldRun = effectiveCustomDates.some(
+          (customDate) => getJakartaDateKey(customDate) === dateKey
+        );
+        break;
+    }
+
+    if (!shouldRun) continue;
 
     createData.push({
       programId: program.id,
@@ -85,6 +139,73 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
   }
 
   return result.count;
+}
+
+/**
+ * Generate schedules for all remaining/active days of a specific month (respecting MonthlyProgramOverride),
+ * and clean up future unstarted schedules for programs marked PAUSED.
+ */
+export async function syncSchedulesForMonth(params: {
+  year: number;
+  month: number;
+  fromDay?: number;
+}): Promise<{ created: number; removedPaused: number }> {
+  const operationalPeriod = await getOperationalPeriod();
+  if (!operationalPeriod) {
+    return { created: 0, removedPaused: 0 };
+  }
+
+  const daysInMonth = new Date(Date.UTC(params.year, params.month, 0)).getUTCDate();
+  const startDay = Math.max(1, Math.min(params.fromDay ?? 1, daysInMonth));
+
+  const cycle = await prisma.monthlyValidationCycle.findUnique({
+    where: {
+      periodId_year_month: {
+        periodId: operationalPeriod.id,
+        year: params.year,
+        month: params.month,
+      },
+    },
+    include: { overrides: true },
+  });
+
+  let removedPaused = 0;
+  if (cycle) {
+    const pausedOverrides = cycle.overrides.filter(
+      (ov) => ov.status === MonthlyOverrideStatus.PAUSED
+    );
+    const monthEndUtc = new Date(
+      Date.UTC(params.year, params.month - 1, daysInMonth, 23, 59, 59)
+    );
+
+    for (const ov of pausedOverrides) {
+      const effectiveStartUtc = ov.effectiveFrom
+        ? startOfJakartaDayUtc(ov.effectiveFrom)
+        : new Date(Date.UTC(params.year, params.month - 1, startDay));
+
+      // Only delete schedules that have NO sessions yet (never destroy historical reports)
+      const deleted = await prisma.scheduleInstance.deleteMany({
+        where: {
+          programId: ov.programId,
+          date: {
+            gte: effectiveStartUtc,
+            lte: monthEndUtc,
+          },
+          sessions: { none: {} },
+        },
+      });
+      removedPaused += deleted.count;
+    }
+  }
+
+  let created = 0;
+  for (let day = startDay; day <= daysInMonth; day++) {
+    // Use midday Jakarta (05:00 UTC) so Jakarta date key is unambiguous
+    const targetDate = new Date(Date.UTC(params.year, params.month - 1, day, 5, 0, 0));
+    created += await generateSchedulesForDate(targetDate);
+  }
+
+  return { created, removedPaused };
 }
 
 export async function getTodaySchedules(divisionId?: string) {
