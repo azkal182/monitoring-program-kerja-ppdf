@@ -78,6 +78,7 @@ const scheduleTypeLabels: Record<ScheduleType, string> = {
   WEEKLY: "Mingguan",
   MONTHLY: "Bulanan",
   CUSTOM: "Kustom",
+  INCIDENTAL: "Insidental",
 };
 
 function formatDays(days: number[]): string {

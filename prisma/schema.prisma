@@ -18,6 +18,7 @@ enum ScheduleType {
     WEEKLY
     MONTHLY
     CUSTOM
+    INCIDENTAL
 }
 
 enum ProgramRequirementType {
@@ -30,6 +31,57 @@ enum SessionStatus {
     COMPLETED
     COMPLETED_WITH_ISSUE
     NOT_EXECUTED
+    PARTIAL
+    INCOMPLETE
+}
+
+enum RpkApprovalStatus {
+    PENDING
+    APPROVED
+    REVISION_NEEDED
+    REJECTED
+}
+
+enum ReportingMethod {
+    CHECKLIST
+    METRIC
+    PROGRESS
+    DOCUMENTATION
+}
+
+enum TimingMode {
+    SINGLE_CHECKIN
+    START_FINISH_AUTO
+    DEADLINE_TIME
+    DEADLINE_DATE
+    FLEXIBLE
+}
+
+enum TimelinessStatus {
+    ON_TIME
+    ON_TIME_GRACE
+    LATE
+    NOT_APPLICABLE
+}
+
+enum VerificationStatus {
+    UNVERIFIED
+    VERIFIED
+    INVALID
+}
+
+enum MonthlyValidationCycleStatus {
+    OPEN
+    CLOSED
+    REOPENED_MIDMONTH
+}
+
+enum MonthlyOverrideStatus {
+    CONTINUE
+    ADJUSTED
+    PAUSED
+    ADDED_INCIDENTAL
+    AUTO_CONTINUED
 }
 
 enum CandidateStatus {
@@ -78,8 +130,15 @@ model User {
     pushSubscriptions PushSubscription[]
     submittedCandidates ConsolidationCandidate[] @relation("CandidateSubmittedBy")
     decidedCandidates   ConsolidationCandidate[] @relation("CandidateDecidedBy")
-    ratifiedPeriods     ManagementPeriod[]       @relation("PeriodRatifiedBy")
-    officerEntries      PeriodOfficerHistory[]   @relation("OfficerHistoryCreatedBy")
+    ratifiedPeriods           ManagementPeriod[]       @relation("PeriodRatifiedBy")
+    rpkRatifiedPeriods        ManagementPeriod[]       @relation("PeriodRpkRatifiedBy")
+    rpkSubmittedPrograms      Program[]                @relation("ProgramRpkSubmittedBy")
+    rpkDecidedPrograms        Program[]                @relation("ProgramRpkDecidedBy")
+    lockedEvaluationCycles    MonthlyValidationCycle[] @relation("ValidationCycleEvaluationLockedBy")
+    submittedMonthlyOverrides MonthlyProgramOverride[] @relation("MonthlyOverrideSubmittedBy")
+    approvedMonthlyOverrides  MonthlyProgramOverride[] @relation("MonthlyOverrideApprovedBy")
+    verifiedSessions          Session[]                @relation("SessionVerifiedBy")
+    officerEntries            PeriodOfficerHistory[]   @relation("OfficerHistoryCreatedBy")
     officerExits        PeriodOfficerHistory[]   @relation("OfficerHistoryEndedBy")
     createdAt         DateTime                 @default(now())
     updatedAt         DateTime           @updatedAt
@@ -125,28 +184,47 @@ model Deadline {
 }
 
 model Program {
-    id                String                 @id @default(cuid())
-    name              String
-    description       String?
-    scheduleType      ScheduleType
-    scheduleDays      Int[] //  1=M0=Sunday,onday, etc. (for DAILY/WEEKLY)
-    scheduleMonthDays Int[] // 1-31 (for MONTHLY - which day of month)
-    customDates       DateTime[] // Specific dates (for CUSTOM)
-    scheduleTime      String? // Format: "HH:mm"
-    requirementType   ProgramRequirementType @default(PHOTO)
-    minUploads        Int                    @default(1)
-    isActive          Boolean                @default(true)
-    divisionId        String
-    division          Division               @relation(fields: [divisionId], references: [id], onDelete: Cascade)
-    periodId          String?
-    period            ManagementPeriod?      @relation(fields: [periodId], references: [id], onDelete: SetNull)
-    schedules         ScheduleInstance[]
-    createdAt         DateTime               @default(now())
-    updatedAt         DateTime               @updatedAt
+    id                     String                   @id @default(cuid())
+    name                   String
+    description            String?
+    mechanism              String?
+    targetOutcome          String?
+    scheduleType           ScheduleType
+    scheduleDays           Int[] // 0=Sunday, 1=Monday, etc. (for DAILY/WEEKLY)
+    scheduleMonthDays      Int[] // 1-31 (for MONTHLY - which day of month)
+    customDates            DateTime[] // Specific dates (for CUSTOM/INCIDENTAL)
+    scheduleTime           String? // Format: "HH:mm"
+    requirementType        ProgramRequirementType   @default(PHOTO)
+    minUploads             Int                      @default(1)
+    reportingMethod        ReportingMethod          @default(DOCUMENTATION)
+    timingMode             TimingMode               @default(DEADLINE_TIME)
+    graceMinutes           Int                      @default(5)
+    sessionDurationMinutes Int?
+    requireLiveCamera      Boolean                  @default(false)
+    checklistItems         Json?
+    targetMetricValue      Float?
+    targetMetricUnit       String?
+    rpkStatus              RpkApprovalStatus        @default(APPROVED)
+    rpkReviewNote          String?
+    rpkSubmittedById       String?
+    rpkSubmittedBy         User?                    @relation("ProgramRpkSubmittedBy", fields: [rpkSubmittedById], references: [id], onDelete: SetNull)
+    rpkDecidedById         String?
+    rpkDecidedBy           User?                    @relation("ProgramRpkDecidedBy", fields: [rpkDecidedById], references: [id], onDelete: SetNull)
+    rpkDecidedAt           DateTime?
+    isActive               Boolean                  @default(true)
+    divisionId             String
+    division               Division                 @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+    periodId               String?
+    period                 ManagementPeriod?        @relation(fields: [periodId], references: [id], onDelete: SetNull)
+    schedules              ScheduleInstance[]
+    monthlyOverrides       MonthlyProgramOverride[]
+    createdAt              DateTime                 @default(now())
+    updatedAt              DateTime                 @updatedAt
 
     @@index([divisionId])
     @@index([isActive])
     @@index([periodId])
+    @@index([rpkStatus])
 }
 
 model ScheduleInstance {
@@ -164,24 +242,41 @@ model ScheduleInstance {
 }
 
 model Session {
-    id            String           @id @default(cuid())
-    status        SessionStatus    @default(DRAFT)
-    startedAt     DateTime         @default(now())
-    submittedAt   DateTime?
-    issueNote     String?
-    userId        String
-    user          User             @relation(fields: [userId], references: [id])
-    scheduleId    String
-    schedule      ScheduleInstance @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-    photos        Photo[]
-    documents     Document[]
-    isAutoCreated Boolean          @default(false)
-    createdAt     DateTime         @default(now())
-    updatedAt     DateTime         @updatedAt
+    id                 String             @id @default(cuid())
+    status             SessionStatus      @default(DRAFT)
+    startedAt          DateTime           @default(now())
+    submittedAt        DateTime?
+    issueNote          String?
+    summaryNote        String?
+    followUpNote       String?
+    checklistPayload   Json?
+    metricValue        Float?
+    progressPercent    Int?
+    timelinessStatus   TimelinessStatus   @default(NOT_APPLICABLE)
+    lateMinutes        Int                @default(0)
+    lateDays           Int                @default(0)
+    isAutoClosed       Boolean            @default(false)
+    autoClosedAt       DateTime?
+    verificationStatus VerificationStatus @default(UNVERIFIED)
+    verificationNote   String?
+    verifiedById       String?
+    verifiedBy         User?              @relation("SessionVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+    verifiedAt         DateTime?
+    userId             String
+    user               User               @relation(fields: [userId], references: [id])
+    scheduleId         String
+    schedule           ScheduleInstance   @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+    photos             Photo[]
+    documents          Document[]
+    isAutoCreated      Boolean            @default(false)
+    createdAt          DateTime           @default(now())
+    updatedAt          DateTime           @updatedAt
 
     @@unique([scheduleId])
     @@index([userId])
     @@index([status])
+    @@index([timelinessStatus])
+    @@index([verificationStatus])
 }
 
 model Photo {
@@ -268,10 +363,16 @@ model ManagementPeriod {
     isSubmissionLocked   Boolean                  @default(false)
     isRatified           Boolean                  @default(false)
     ratifiedAt           DateTime?
-    ratifiedById         String?
-    ratifiedBy           User?                    @relation("PeriodRatifiedBy", fields: [ratifiedById], references: [id], onDelete: SetNull)
-    ratificationNote     String?
-    leaderIdSantri       String?
+    ratifiedById          String?
+    ratifiedBy            User?                    @relation("PeriodRatifiedBy", fields: [ratifiedById], references: [id], onDelete: SetNull)
+    ratificationNote      String?
+    isRpkSubmissionLocked Boolean                  @default(false)
+    isRpkRatified         Boolean                  @default(false)
+    rpkRatifiedAt         DateTime?
+    rpkRatifiedById       String?
+    rpkRatifiedBy         User?                    @relation("PeriodRpkRatifiedBy", fields: [rpkRatifiedById], references: [id], onDelete: SetNull)
+    rpkRatificationNote   String?
+    leaderIdSantri        String?
     leaderNis            String?
     leaderName           String?
     leaderAddress        String?
@@ -281,6 +382,7 @@ model ManagementPeriod {
     candidates           ConsolidationCandidate[]
     officerHistory       PeriodOfficerHistory[]
     programs             Program[]
+    validationCycles     MonthlyValidationCycle[]
     deadlines            Deadline[]
     quarters             Quarter[]
     createdAt            DateTime                 @default(now())
@@ -389,4 +491,53 @@ model LegacyOfficer {
 
     @@index([oldUnit])
     @@index([followUpStatus])
+}
+
+model MonthlyValidationCycle {
+    id                   String                       @id @default(cuid())
+    periodId             String
+    period               ManagementPeriod             @relation(fields: [periodId], references: [id], onDelete: Cascade)
+    year                 Int
+    month                Int
+    status               MonthlyValidationCycleStatus @default(OPEN)
+    openedAt             DateTime                     @default(now())
+    closedAt             DateTime?
+    reopenedAt           DateTime?
+    reopenedReason       String?
+    evaluationLockedAt   DateTime?
+    evaluationLockedById String?
+    evaluationLockedBy   User?                        @relation("ValidationCycleEvaluationLockedBy", fields: [evaluationLockedById], references: [id], onDelete: SetNull)
+    overrides            MonthlyProgramOverride[]
+    createdAt            DateTime                     @default(now())
+    updatedAt            DateTime                     @updatedAt
+
+    @@unique([periodId, year, month])
+    @@index([periodId, status])
+}
+
+model MonthlyProgramOverride {
+    id                   String                 @id @default(cuid())
+    cycleId              String
+    cycle                MonthlyValidationCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+    programId            String
+    program              Program                @relation(fields: [programId], references: [id], onDelete: Cascade)
+    status               MonthlyOverrideStatus  @default(CONTINUE)
+    overrideScheduleTime String?
+    overrideDays         Int[]
+    overrideMonthDays    Int[]
+    overrideCustomDates  DateTime[]
+    overrideTargetMetric Float?
+    note                 String?
+    effectiveFrom        DateTime?              @db.Date
+    submittedById        String?
+    submittedBy          User?                  @relation("MonthlyOverrideSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+    approvedById         String?
+    approvedBy           User?                  @relation("MonthlyOverrideApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+    approvedAt           DateTime?
+    createdAt            DateTime               @default(now())
+    updatedAt            DateTime               @updatedAt
+
+    @@unique([cycleId, programId])
+    @@index([cycleId, status])
+    @@index([programId])
 }

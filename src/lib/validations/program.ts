@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const requirementEnum = z.enum(["PHOTO", "DOCUMENT"]);
-const scheduleEnum = z.enum(["DAILY", "WEEKLY", "MONTHLY", "CUSTOM"]);
+const scheduleEnum = z.enum(["DAILY", "WEEKLY", "MONTHLY", "CUSTOM", "INCIDENTAL"]);
 
 export type ProgramRequirementType = z.infer<typeof requirementEnum>;
 export type ProgramScheduleType = z.infer<typeof scheduleEnum>;
