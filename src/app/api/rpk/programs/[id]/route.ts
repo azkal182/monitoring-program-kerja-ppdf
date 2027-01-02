@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { Role, RpkApprovalStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
-import { rpkProgramSchema } from "@/lib/validations/rpk";
+import { rpkDraftSchema } from "@/lib/validations/rpk";
 import {
   handleManagementError,
   ManagementError,
@@ -23,11 +23,11 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
-    const parsed = rpkProgramSchema.safeParse(body);
+    const parsed = rpkDraftSchema.safeParse(body);
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Data RPK tidak valid" },
+        { error: parsed.error.issues[0]?.message ?? "Data draf RPK tidak valid" },
         { status: 400 }
       );
     }
@@ -82,11 +82,21 @@ export async function PATCH(
       }
     }
 
-    // Jika Koordinator mengedit proker yang berstatus REVISION_NEEDED, otomatis kembalikan ke PENDING agar ditinjau ulang
     const nextStatus =
       !isAdmin && existing.rpkStatus === RpkApprovalStatus.REVISION_NEEDED
         ? RpkApprovalStatus.PENDING
         : existing.rpkStatus;
+
+    const normalizedSlots =
+      parsed.data.scheduleSlots && parsed.data.scheduleSlots.length > 0
+        ? parsed.data.scheduleSlots.map((s) => ({
+            label: s.label?.trim() || "",
+            time: s.time.trim(),
+          }))
+        : null;
+
+    const primaryTime =
+      normalizedSlots?.[0]?.time || parsed.data.scheduleTime || null;
 
     const updated = await prisma.program.update({
       where: { id },
@@ -99,19 +109,10 @@ export async function PATCH(
         scheduleDays: parsed.data.scheduleDays,
         scheduleMonthDays: parsed.data.scheduleMonthDays,
         customDates: parsed.data.customDates.map((d) => new Date(d)),
-        scheduleTime: parsed.data.scheduleTime || null,
-        reportingMethod: parsed.data.reportingMethod,
-        timingMode: parsed.data.timingMode,
-        graceMinutes: parsed.data.graceMinutes,
-        sessionDurationMinutes: parsed.data.sessionDurationMinutes ?? null,
-        requireLiveCamera: parsed.data.requireLiveCamera,
-        checklistItems: parsed.data.checklistItems
-          ? (parsed.data.checklistItems as Prisma.InputJsonValue)
+        scheduleTime: primaryTime,
+        scheduleSlots: normalizedSlots
+          ? (normalizedSlots as Prisma.InputJsonValue)
           : Prisma.JsonNull,
-        targetMetricValue: parsed.data.targetMetricValue ?? null,
-        targetMetricUnit: parsed.data.targetMetricUnit || null,
-        requirementType: parsed.data.requirementType,
-        minUploads: parsed.data.minUploads,
         rpkStatus: nextStatus,
         ...(isAdmin && parsed.data.divisionId
           ? { divisionId: parsed.data.divisionId }

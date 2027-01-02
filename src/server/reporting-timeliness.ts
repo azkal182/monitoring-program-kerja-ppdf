@@ -25,8 +25,13 @@ export async function getEffectiveScheduleTime(params: {
   programId: string;
   periodId: string | null;
   defaultScheduleTime: string | null;
+  slotTime?: string | null;
   scheduleDate: Date;
 }): Promise<string | null> {
+  // Multi-shift slotTime takes precedence when explicitly set on ScheduleInstance
+  if (params.slotTime && params.slotTime.trim().length > 0) {
+    return params.slotTime.trim();
+  }
   if (!params.periodId) return params.defaultScheduleTime;
 
   const year = Number(formatInJakarta(params.scheduleDate, "yyyy"));

@@ -12,6 +12,16 @@ import {
 
 const TIME_HH_MM_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
 
+export const scheduleSlotSchema = z.object({
+  label: z.string().trim().max(60).optional().default(""),
+  time: z
+    .string()
+    .trim()
+    .regex(TIME_HH_MM_REGEX, "Format jam harus HH:mm"),
+});
+
+export type ScheduleSlotInput = z.input<typeof scheduleSlotSchema>;
+
 export const rpkCategoryValues = [
   ScheduleType.DAILY,
   ScheduleType.WEEKLY,
@@ -19,6 +29,84 @@ export const rpkCategoryValues = [
   ScheduleType.INCIDENTAL,
   ScheduleType.CUSTOM,
 ] as const;
+
+/**
+ * Schema for RPK draft submission (Koordinator / Kabinet — substance only!
+ * Reporting method, timing mode, tolerance, and live camera are decided by Admin in RPK meeting).
+ */
+export const rpkDraftBaseSchema = z.object({
+  divisionId: z.string().trim().min(1).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama program minimal 2 karakter")
+    .max(150, "Nama program maksimal 150 karakter"),
+  description: z.string().trim().max(2000).optional().nullable(),
+  mechanism: z
+    .string()
+    .trim()
+    .min(5, "Mekanisme pelaksanaan minimal 5 karakter")
+    .max(4000, "Mekanisme pelaksanaan maksimal 4000 karakter"),
+  targetOutcome: z
+    .string()
+    .trim()
+    .min(3, "Target capaian minimal 3 karakter")
+    .max(2000, "Target capaian maksimal 2000 karakter"),
+  scheduleType: z.enum(rpkCategoryValues),
+  scheduleDays: z.array(z.number().int().min(0).max(6)).default([]),
+  scheduleMonthDays: z.array(z.number().int().min(1).max(31)).default([]),
+  customDates: z.array(z.string().trim().min(1)).default([]),
+  scheduleTime: z
+    .string()
+    .trim()
+    .regex(TIME_HH_MM_REGEX, "Format waktu harus HH:mm")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  scheduleSlots: z
+    .array(scheduleSlotSchema)
+    .max(10, "Maksimal 10 shift/sesi per hari")
+    .optional()
+    .nullable(),
+});
+
+export const rpkDraftSchema = rpkDraftBaseSchema.superRefine((data, ctx) => {
+  if (
+    (data.scheduleType === ScheduleType.DAILY ||
+      data.scheduleType === ScheduleType.WEEKLY) &&
+    data.scheduleDays.length === 0
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pilih minimal 1 hari pelaksanaan",
+      path: ["scheduleDays"],
+    });
+  }
+
+  if (
+    data.scheduleType === ScheduleType.MONTHLY &&
+    data.scheduleMonthDays.length === 0
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pilih minimal 1 tanggal pelaksanaan dalam sebulan",
+      path: ["scheduleMonthDays"],
+    });
+  }
+
+  if (
+    data.scheduleType === ScheduleType.CUSTOM &&
+    data.customDates.length === 0
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Pilih minimal 1 tanggal khusus",
+      path: ["customDates"],
+    });
+  }
+});
+
+export type RpkDraftInput = z.input<typeof rpkDraftSchema>;
 
 export const rpkProgramBaseSchema = z.object({
   name: z
@@ -179,6 +267,38 @@ export const rpkReviewSchema = z
       RpkApprovalStatus.REJECTED,
     ]),
     reviewNote: z.string().trim().max(1000).optional().nullable(),
+    // Admin/Ketua decides reporting & timeliness rules when approving in RPK meeting
+    reportingMethod: z
+      .enum([
+        ReportingMethod.CHECKLIST,
+        ReportingMethod.METRIC,
+        ReportingMethod.PROGRESS,
+        ReportingMethod.DOCUMENTATION,
+      ])
+      .optional(),
+    timingMode: z
+      .enum([
+        TimingMode.SINGLE_CHECKIN,
+        TimingMode.START_FINISH_AUTO,
+        TimingMode.DEADLINE_TIME,
+        TimingMode.DEADLINE_DATE,
+        TimingMode.FLEXIBLE,
+      ])
+      .optional(),
+    graceMinutes: z.number().int().min(0).max(60).optional(),
+    sessionDurationMinutes: z.number().int().min(15).max(720).optional().nullable(),
+    requireLiveCamera: z.boolean().optional(),
+    checklistItems: z
+      .array(z.string().trim().min(1).max(200))
+      .max(30)
+      .optional()
+      .nullable(),
+    targetMetricValue: z.number().positive().optional().nullable(),
+    targetMetricUnit: z.string().trim().max(50).optional().nullable(),
+    requirementType: z
+      .enum([ProgramRequirementType.PHOTO, ProgramRequirementType.DOCUMENT])
+      .optional(),
+    minUploads: z.number().int().min(0).max(10).optional(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -191,6 +311,49 @@ export const rpkReviewSchema = z
         message: "Catatan wajib diisi saat meminta revisi atau menolak usulan RPK",
         path: ["reviewNote"],
       });
+    }
+
+    if (data.status === RpkApprovalStatus.APPROVED) {
+      if (!data.reportingMethod) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Model pelaporan wajib ditetapkan saat menyetujui RPK",
+          path: ["reportingMethod"],
+        });
+      }
+      if (!data.timingMode) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Mode waktu pelaporan wajib ditetapkan saat menyetujui RPK",
+          path: ["timingMode"],
+        });
+      }
+      if (
+        data.reportingMethod === ReportingMethod.CHECKLIST &&
+        (!data.checklistItems || data.checklistItems.length === 0)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Tambahkan minimal 1 poin checklist untuk model Checklist",
+          path: ["checklistItems"],
+        });
+      }
+      if (data.reportingMethod === ReportingMethod.METRIC) {
+        if (!data.targetMetricValue || data.targetMetricValue <= 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Target angka wajib diisi untuk model Target Angka",
+            path: ["targetMetricValue"],
+          });
+        }
+        if (!data.targetMetricUnit || data.targetMetricUnit.trim().length === 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Satuan target wajib diisi untuk model Target Angka",
+            path: ["targetMetricUnit"],
+          });
+        }
+      }
     }
   });
 

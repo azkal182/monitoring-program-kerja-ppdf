@@ -6,7 +6,7 @@ import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import {
   ClipboardCheck,
-  Plus,
+  FilePlus2,
   Lock,
   Unlock,
   ShieldCheck,
@@ -19,8 +19,6 @@ import {
   Clock,
   AlertTriangle,
   XCircle,
-  Pencil,
-  Trash2,
   Camera,
   ListChecks,
   Target,
@@ -35,6 +33,7 @@ import {
   CalendarClock,
   Check,
   MessageSquareText,
+  SlidersHorizontal,
 } from "lucide-react";
 import type {
   ReportingMethod,
@@ -43,7 +42,6 @@ import type {
   TimingMode,
 } from "@/generated/prisma/enums";
 import {
-  useDeleteRpkProgram,
   useRatifyRpk,
   useReviewRpkProgram,
   useRpkWorkspace,
@@ -62,7 +60,8 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/dashboard/page-state";
-import { RpkProgramDialog } from "@/components/rpk/rpk-program-dialog";
+import { FormattedText } from "@/components/shared/formatted-text";
+import { RpkApproveDialog } from "@/components/rpk/rpk-approve-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -137,23 +136,30 @@ const DAY_NAMES = [
   "Sabtu",
 ];
 
-function formatProgramSchedule(p: RpkProgramItem): string {
-  const parts: string[] = [];
-  if (p.scheduleType === "DAILY" || p.scheduleType === "WEEKLY") {
-    if (p.scheduleDays.length === 7) parts.push("Setiap hari");
-    else if (p.scheduleDays.length > 0) {
-      parts.push(p.scheduleDays.map((d) => DAY_NAMES[d] ?? d).join(", "));
-    }
-  } else if (p.scheduleType === "MONTHLY" && p.scheduleMonthDays.length > 0) {
-    parts.push(`Setiap tanggal ${p.scheduleMonthDays.join(", ")}`);
-  } else if (p.scheduleType === "INCIDENTAL") {
-    parts.push("Sesuai kebutuhan / agenda");
+function getProgramSlots(p: RpkProgramItem) {
+  if (Array.isArray(p.scheduleSlots) && p.scheduleSlots.length > 0) {
+    return p.scheduleSlots;
   }
-
   if (p.scheduleTime) {
-    parts.push(`Pukul ${p.scheduleTime} WIB`);
+    return [{ label: "", time: p.scheduleTime }];
   }
-  return parts.join(" • ") || "Jadwal fleksibel";
+  return [];
+}
+
+function formatScheduleDays(p: RpkProgramItem): string {
+  if (p.scheduleType === "DAILY" || p.scheduleType === "WEEKLY") {
+    if (p.scheduleDays.length === 7) return "Setiap hari";
+    if (p.scheduleDays.length > 0) {
+      return p.scheduleDays.map((d) => DAY_NAMES[d] ?? d).join(", ");
+    }
+  }
+  if (p.scheduleType === "MONTHLY" && p.scheduleMonthDays.length > 0) {
+    return `Setiap tanggal ${p.scheduleMonthDays.join(", ")}`;
+  }
+  if (p.scheduleType === "INCIDENTAL") {
+    return "Sesuai kebutuhan / agenda";
+  }
+  return "Fleksibel";
 }
 
 function ReportingIcon({
@@ -178,19 +184,12 @@ function ReportingIcon({
   }
 }
 
-function StatusBadge({
-  status,
-  large,
-}: {
-  status: RpkApprovalStatus;
-  large?: boolean;
-}) {
-  const sizeClass = large ? "px-2.5 py-1 text-xs" : "text-xs";
+function StatusBadge({ status }: { status: RpkApprovalStatus }) {
   switch (status) {
     case "APPROVED":
       return (
-        <Badge className={cn("bg-emerald-600 hover:bg-emerald-600", sizeClass)}>
-          <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+        <Badge className="bg-emerald-600 hover:bg-emerald-600 text-xs">
+          <CheckCircle2 className="mr-1 h-3 w-3" />
           Disetujui
         </Badge>
       );
@@ -198,28 +197,25 @@ function StatusBadge({
       return (
         <Badge
           variant="outline"
-          className={cn(
-            "border-amber-400 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300",
-            sizeClass
-          )}
+          className="border-amber-400 bg-amber-100 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-300"
         >
-          <AlertTriangle className="mr-1 h-3.5 w-3.5" />
+          <AlertTriangle className="mr-1 h-3 w-3" />
           Perlu Revisi
         </Badge>
       );
     case "REJECTED":
       return (
-        <Badge variant="destructive" className={sizeClass}>
-          <XCircle className="mr-1 h-3.5 w-3.5" />
+        <Badge variant="destructive" className="text-xs">
+          <XCircle className="mr-1 h-3 w-3" />
           Ditolak
         </Badge>
       );
     case "PENDING":
     default:
       return (
-        <Badge variant="outline" className={sizeClass}>
-          <Clock className="mr-1 h-3.5 w-3.5" />
-          Menunggu Pembahasan
+        <Badge variant="outline" className="text-xs">
+          <Clock className="mr-1 h-3 w-3" />
+          Menunggu
         </Badge>
       );
   }
@@ -244,8 +240,7 @@ export default function RpkPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [slideIndex, setSlideIndex] = useState(0);
 
-  const [formDialogOpen, setFormDialogOpen] = useState(false);
-  const [editingProgram, setEditingProgram] = useState<RpkProgramItem | null>(
+  const [approveTarget, setApproveTarget] = useState<RpkProgramItem | null>(
     null
   );
   const [reviewTarget, setReviewTarget] = useState<{
@@ -263,7 +258,6 @@ export default function RpkPage() {
   });
 
   const reviewMutation = useReviewRpkProgram();
-  const deleteMutation = useDeleteRpkProgram();
   const toggleLockMutation = useToggleRpkLock();
   const ratifyMutation = useRatifyRpk();
   const unratifyMutation = useUnratifyRpk();
@@ -327,7 +321,6 @@ export default function RpkPage() {
       );
     });
 
-    // Sort by category order (DAILY -> WEEKLY -> MONTHLY -> INCIDENTAL) for structured presentation
     return [...list].sort(
       (a, b) =>
         CATEGORY_ORDER.indexOf(a.scheduleType) -
@@ -359,7 +352,6 @@ export default function RpkPage() {
       : Math.min(slideIndex, filteredPrograms.length - 1);
   const currentSlideProgram = filteredPrograms[safeSlideIndex] ?? null;
 
-  // Keyboard navigation in Presentation mode
   useEffect(() => {
     if (viewMode !== "presentation" || filteredPrograms.length <= 1) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -375,45 +367,15 @@ export default function RpkPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [viewMode, filteredPrograms.length]);
 
-  const canSubmitNew = Boolean(
-    period &&
-      !period.isRpkRatified &&
-      (isAdmin ||
-        (isCoordinator &&
-          !period.isRpkSubmissionLocked &&
-          activeCabinet?.divisionId === userDivisionId))
-  );
-
   function selectDivision(divisionId: string) {
     setSelectedDivisionId(divisionId);
     setSlideIndex(0);
   }
 
-  function handlePrevDivision() {
-    if (activeCabinetIndex > 0) {
-      selectDivision(cabinets[activeCabinetIndex - 1].divisionId);
-    }
-  }
-
-  function handleNextDivision() {
-    if (activeCabinetIndex >= 0 && activeCabinetIndex < cabinets.length - 1) {
-      selectDivision(cabinets[activeCabinetIndex + 1].divisionId);
-    }
-  }
-
-  async function handleQuickApprove(program: RpkProgramItem) {
-    try {
-      await reviewMutation.mutateAsync({
-        id: program.id,
-        status: "APPROVED",
-        reviewNote: null,
-      });
-      toast.success(`"${program.name}" disetujui`);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Gagal menyetujui program"
-      );
-    }
+  function openInPresentation(programId: string) {
+    const idx = filteredPrograms.findIndex((p) => p.id === programId);
+    setSlideIndex(idx >= 0 ? idx : 0);
+    setViewMode("presentation");
   }
 
   async function handleResetPending(program: RpkProgramItem) {
@@ -426,7 +388,7 @@ export default function RpkPage() {
       toast.success(`"${program.name}" dikembalikan ke status Menunggu`);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Gagal mengubah status program"
+        error instanceof Error ? error.message : "Gagal mengubah status"
       );
     }
   }
@@ -450,26 +412,6 @@ export default function RpkPage() {
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Gagal menyimpan keputusan"
-      );
-    }
-  }
-
-  async function handleDelete(program: RpkProgramItem) {
-    const ok = await confirm({
-      title: `Hapus usulan "${program.name}"?`,
-      description:
-        "Usulan program kerja ini akan dihapus permanen dari draf RPK.",
-      confirmLabel: "Ya, Hapus",
-      variant: "danger",
-    });
-    if (!ok) return;
-
-    try {
-      await deleteMutation.mutateAsync(program.id);
-      toast.success(`"${program.name}" dihapus`);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Gagal menghapus program"
       );
     }
   }
@@ -532,346 +474,6 @@ export default function RpkPage() {
     }
   }
 
-  function renderProgramCard(
-    prog: RpkProgramItem,
-    options?: { isSlide?: boolean; numberLabel?: string }
-  ) {
-    const isSlide = Boolean(options?.isSlide);
-    const largeText = isSlide || projectorMode;
-    const checklist = Array.isArray(prog.checklistItems)
-      ? prog.checklistItems
-      : [];
-
-    const canEditThis = Boolean(
-      period &&
-        !period.isRpkRatified &&
-        (isAdmin ||
-          (isCoordinator &&
-            !period.isRpkSubmissionLocked &&
-            prog.divisionId === userDivisionId &&
-            (prog.rpkStatus === "PENDING" ||
-              prog.rpkStatus === "REVISION_NEEDED")))
-    );
-
-    return (
-      <article
-        key={prog.id}
-        className={cn(
-          "rounded-xl border bg-card transition-colors",
-          isSlide ? "p-5 sm:p-6 space-y-5" : "p-4 sm:p-5 space-y-4",
-          prog.rpkStatus === "APPROVED" &&
-            "border-emerald-300/80 bg-emerald-50/30 dark:border-emerald-900/60 dark:bg-emerald-950/15",
-          prog.rpkStatus === "REVISION_NEEDED" &&
-            "border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20",
-          prog.rpkStatus === "REJECTED" &&
-            "border-destructive/30 bg-destructive/5"
-        )}
-      >
-        {/* Top Row: Title + Category + Status + Edit/Delete */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {options?.numberLabel && (
-                <Badge variant="outline" className="font-mono text-xs">
-                  {options.numberLabel}
-                </Badge>
-              )}
-              <Badge
-                variant="secondary"
-                className={cn(largeText ? "px-2.5 py-1 text-xs" : "text-xs")}
-              >
-                {CATEGORY_LABELS[prog.scheduleType]}
-              </Badge>
-              <StatusBadge status={prog.rpkStatus} large={largeText} />
-              {prog.requireLiveCamera && (
-                <Badge
-                  variant="outline"
-                  className="gap-1 border-teal-400 bg-teal-50 text-xs text-teal-800 dark:bg-teal-950/40 dark:text-teal-300"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  Wajib Kamera Langsung
-                </Badge>
-              )}
-            </div>
-
-            <h3
-              className={cn(
-                "font-bold tracking-tight text-foreground break-words",
-                isSlide
-                  ? "text-2xl sm:text-3xl leading-snug"
-                  : projectorMode
-                    ? "text-xl sm:text-2xl leading-snug"
-                    : "text-lg leading-snug"
-              )}
-            >
-              {prog.name}
-            </h3>
-          </div>
-
-          {canEditThis && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-2.5 text-xs"
-                onClick={() => {
-                  setEditingProgram(prog);
-                  setFormDialogOpen(true);
-                }}
-              >
-                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                Edit
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 text-destructive hover:text-destructive"
-                onClick={() => handleDelete(prog)}
-                title="Hapus usulan"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* 2x2 Structured Info Grid — High Readability for Presentation */}
-        <div className="grid gap-3 md:grid-cols-2">
-          {/* 1. Mekanisme Pelaksanaan */}
-          <div className="rounded-lg border bg-background p-3.5 sm:p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Mekanisme Pelaksanaan
-            </p>
-            <p
-              className={cn(
-                "mt-1.5 whitespace-pre-line leading-relaxed text-foreground",
-                largeText ? "text-base" : "text-sm"
-              )}
-            >
-              {prog.mechanism || "-"}
-            </p>
-          </div>
-
-          {/* 2. Target Capaian */}
-          <div className="rounded-lg border bg-background p-3.5 sm:p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Target Capaian
-            </p>
-            <p
-              className={cn(
-                "mt-1.5 whitespace-pre-line leading-relaxed text-foreground",
-                largeText ? "text-base" : "text-sm"
-              )}
-            >
-              {prog.targetOutcome || "-"}
-            </p>
-            {prog.reportingMethod === "METRIC" &&
-              prog.targetMetricValue != null && (
-                <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
-                  <Target className="h-4 w-4" />
-                  Target Terukur: {prog.targetMetricValue}{" "}
-                  {prog.targetMetricUnit}
-                </div>
-              )}
-          </div>
-
-          {/* 3. Waktu Pelaksanaan & Mode Keterlambatan */}
-          <div className="rounded-lg border bg-background p-3.5 sm:p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <CalendarClock className="h-3.5 w-3.5" />
-              Waktu Pelaksanaan
-            </p>
-            <p
-              className={cn(
-                "mt-1.5 font-medium text-foreground",
-                largeText ? "text-base" : "text-sm"
-              )}
-            >
-              {formatProgramSchedule(prog)}
-            </p>
-            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-              <p>
-                <span className="font-medium text-foreground/80">
-                  Mode Waktu:
-                </span>{" "}
-                {TIMING_LABELS[prog.timingMode]}
-              </p>
-              {(prog.timingMode === "SINGLE_CHECKIN" ||
-                prog.timingMode === "START_FINISH_AUTO" ||
-                prog.timingMode === "DEADLINE_TIME") && (
-                <p>
-                  <span className="font-medium text-foreground/80">
-                    Toleransi Telat:
-                  </span>{" "}
-                  {prog.graceMinutes} menit
-                  {prog.timingMode === "START_FINISH_AUTO" &&
-                  prog.sessionDurationMinutes
-                    ? ` • Auto-Close: ${prog.sessionDurationMinutes} menit`
-                    : ""}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* 4. Model Pelaporan & Daftar Checklist Lengkap */}
-          <div className="rounded-lg border bg-background p-3.5 sm:p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <ReportingIcon method={prog.reportingMethod} className="h-3.5 w-3.5" />
-              Model Pelaporan
-            </p>
-            <p
-              className={cn(
-                "mt-1.5 font-medium text-foreground",
-                largeText ? "text-base" : "text-sm"
-              )}
-            >
-              {REPORTING_LABELS[prog.reportingMethod]}
-            </p>
-
-            {prog.reportingMethod === "CHECKLIST" && checklist.length > 0 && (
-              <div className="mt-2.5 space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Poin Checklist ({checklist.length}):
-                </p>
-                <ul className="space-y-1">
-                  {checklist.map((item, idx) => (
-                    <li
-                      key={idx}
-                      className={cn(
-                        "flex items-start gap-2 text-foreground/90",
-                        largeText ? "text-sm" : "text-xs"
-                      )}
-                    >
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {prog.reportingMethod === "DOCUMENTATION" && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Bukti utama:{" "}
-                <span className="font-medium text-foreground/80">
-                  {prog.requirementType === "PHOTO"
-                    ? "Foto Dokumentasi"
-                    : "Dokumen / PDF"}
-                </span>{" "}
-                (minimal {prog.minUploads} lampiran)
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Catatan Tambahan */}
-        {prog.description && (
-          <div className="rounded-lg border border-dashed bg-muted/20 px-4 py-2.5">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-              <MessageSquareText className="h-3.5 w-3.5" />
-              Catatan Tambahan
-            </p>
-            <p
-              className={cn(
-                "mt-1 whitespace-pre-line text-foreground/90",
-                largeText ? "text-sm" : "text-xs"
-              )}
-            >
-              {prog.description}
-            </p>
-          </div>
-        )}
-
-        {/* Catatan Review RPK */}
-        {prog.rpkReviewNote && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50/80 px-4 py-2.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            <p className="text-xs font-semibold uppercase tracking-wide">
-              Catatan Keputusan RPK
-            </p>
-            <p className={cn("mt-1", largeText ? "text-sm" : "text-xs")}>
-              {prog.rpkReviewNote}
-            </p>
-          </div>
-        )}
-
-        {/* Footer: Submitter & Admin Decision Controls */}
-        <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-muted-foreground">
-            {prog.rpkSubmittedBy
-              ? `Disetorkan oleh ${prog.rpkSubmittedBy.name}`
-              : "Program kerja terdaftar"}
-            {prog.rpkDecidedBy && prog.rpkDecidedAt
-              ? ` • Diputuskan oleh ${prog.rpkDecidedBy.name} (${formatInJakarta(prog.rpkDecidedAt, "dd MMM HH:mm")} WIB)`
-              : ""}
-          </p>
-
-          {isAdmin && period && !period.isRpkRatified && (
-            <div className="flex flex-wrap items-center gap-2">
-              {prog.rpkStatus !== "APPROVED" && (
-                <Button
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700"
-                  disabled={reviewMutation.isPending}
-                  onClick={() => handleQuickApprove(prog)}
-                >
-                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                  Setujui
-                </Button>
-              )}
-              {prog.rpkStatus !== "REVISION_NEEDED" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-amber-300 text-amber-700 hover:text-amber-800 dark:text-amber-300"
-                  disabled={reviewMutation.isPending}
-                  onClick={() => {
-                    setReviewTarget({
-                      program: prog,
-                      status: "REVISION_NEEDED",
-                    });
-                    setReviewNote(prog.rpkReviewNote ?? "");
-                  }}
-                >
-                  <AlertTriangle className="mr-1.5 h-4 w-4" />
-                  Minta Revisi
-                </Button>
-              )}
-              {prog.rpkStatus !== "REJECTED" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-destructive hover:text-destructive"
-                  disabled={reviewMutation.isPending}
-                  onClick={() => {
-                    setReviewTarget({
-                      program: prog,
-                      status: "REJECTED",
-                    });
-                    setReviewNote(prog.rpkReviewNote ?? "");
-                  }}
-                >
-                  <XCircle className="mr-1.5 h-4 w-4" />
-                  Tolak
-                </Button>
-              )}
-              {prog.rpkStatus !== "PENDING" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={reviewMutation.isPending}
-                  onClick={() => handleResetPending(prog)}
-                >
-                  <RotateCcw className="mr-1.5 h-4 w-4" />
-                  Reset
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      </article>
-    );
-  }
-
   if (!isAdmin && !isCoordinator) {
     return (
       <PageContent title="Rapat Program Kerja (RPK)">
@@ -897,10 +499,7 @@ export default function RpkPage() {
 
   if (!period) {
     return (
-      <PageContent
-        title="Rapat Program Kerja (RPK)"
-        description="Penyusunan, pembahasan, dan pengesahan program kerja tiap divisi."
-      >
+      <PageContent title="Rapat Program Kerja (RPK)">
         <EmptyState
           title="Belum ada periode kepengurusan"
           description="Buat periode kepengurusan terlebih dahulu di menu Struktur & Periode."
@@ -920,7 +519,7 @@ export default function RpkPage() {
       description={
         projectorMode
           ? undefined
-          : "Setoran draf proker (Harian, Mingguan, Bulanan, Insidental), presentasi pembahasan, hingga pengesahan RPK."
+          : "Ruang pembahasan & presentasi RPK. Klik program mana saja untuk menampilkan layar presentasi penuh dan menetapkan model pelaporan."
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -944,29 +543,15 @@ export default function RpkPage() {
             {realtimeStatus === "live" ? "Live" : "Menyambung..."}
           </Badge>
 
-          {!projectorMode && data.periods.length > 1 && (
-            <Select
-              value={period.id}
-              onValueChange={(val) => {
-                setSelectedPeriodId(val);
-                setSelectedDivisionId(null);
-                setSlideIndex(0);
-              }}
-            >
-              <SelectTrigger className="h-8 w-48 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {data.periods.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {!projectorMode && (
+            <Button asChild size="sm" variant="outline">
+              <Link href="/dashboard/rpk/setoran">
+                <FilePlus2 className="mr-1.5 h-4 w-4" />
+                Setor Draf RPK
+              </Link>
+            </Button>
           )}
 
-          {/* View Mode Toggle: Daftar vs Presentasi Slide */}
           <div className="inline-flex rounded-md border bg-muted/40 p-0.5">
             <Button
               type="button"
@@ -976,7 +561,7 @@ export default function RpkPage() {
               onClick={() => setViewMode("list")}
             >
               <LayoutList className="mr-1.5 h-3.5 w-3.5" />
-              Daftar
+              Daftar Ringkas
             </Button>
             <Button
               type="button"
@@ -1070,7 +655,7 @@ export default function RpkPage() {
         </div>
       }
     >
-      {/* Compact Summary Bar in Projector/Presentation Mode, or KPI Cards in Normal Mode */}
+      {/* Top Bar: Compact Bar in Presentation/Projector, or KPI Cards in Normal Mode */}
       {fullWidthMode ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
           <div className="flex flex-wrap items-center gap-4">
@@ -1105,7 +690,6 @@ export default function RpkPage() {
             </span>
           </div>
 
-          {/* Division Quick Switcher Bar for Full-Width Presentation */}
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -1113,8 +697,10 @@ export default function RpkPage() {
               variant="outline"
               className="h-8 w-8"
               disabled={activeCabinetIndex <= 0}
-              onClick={handlePrevDivision}
-              title="Divisi sebelumnya"
+              onClick={() =>
+                activeCabinetIndex > 0 &&
+                selectDivision(cabinets[activeCabinetIndex - 1].divisionId)
+              }
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -1128,7 +714,7 @@ export default function RpkPage() {
               <SelectContent>
                 {cabinets.map((c, idx) => (
                   <SelectItem key={c.divisionId} value={c.divisionId}>
-                    {idx + 1}. {c.name} ({c.approved} sah / {c.total} total)
+                    {idx + 1}. {c.name} ({c.approved} sah / {c.total})
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1142,8 +728,10 @@ export default function RpkPage() {
                 activeCabinetIndex < 0 ||
                 activeCabinetIndex >= cabinets.length - 1
               }
-              onClick={handleNextDivision}
-              title="Divisi berikutnya"
+              onClick={() =>
+                activeCabinetIndex < cabinets.length - 1 &&
+                selectDivision(cabinets[activeCabinetIndex + 1].divisionId)
+              }
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -1220,25 +808,48 @@ export default function RpkPage() {
         </>
       )}
 
-      {/* Main Content Layout: Full-Width in Presentation/Projector, or Clean 3+9 Grid in Normal List */}
+      {/* Main Content Layout */}
       <div
         className={cn(
           "grid gap-4",
           fullWidthMode ? "grid-cols-1" : "lg:grid-cols-12"
         )}
       >
-        {/* Left Sidebar (only in normal non-projector list mode) */}
+        {/* Left Division Sidebar (only in normal list mode) */}
         {!fullWidthMode && (
-          <Card className="flex flex-col lg:col-span-3 lg:max-h-[calc(100vh-260px)] lg:sticky lg:top-4">
+          <Card className="flex flex-col lg:col-span-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-240px)]">
             <CardHeader className="shrink-0 space-y-2.5 pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2 className="h-4 w-4 text-primary" />
-                Daftar Divisi ({cabinets.length})
-              </CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Building2 className="h-4 w-4 text-primary" />
+                  Divisi ({cabinets.length})
+                </CardTitle>
+                {data.periods.length > 1 && (
+                  <Select
+                    value={period.id}
+                    onValueChange={(val) => {
+                      setSelectedPeriodId(val);
+                      setSelectedDivisionId(null);
+                      setSlideIndex(0);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 w-28 text-[11px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {data.periods.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Cari divisi / ketua..."
+                  placeholder="Cari divisi..."
                   value={cabinetSearch}
                   onChange={(e) => setCabinetSearch(e.target.value)}
                   className="h-8 pl-8 text-xs"
@@ -1278,13 +889,13 @@ export default function RpkPage() {
                       ) : (
                         <Badge
                           variant="outline"
-                          className="shrink-0 border-amber-300 text-[10px] text-amber-700 dark:text-amber-300"
+                          className="shrink-0 border-amber-300 text-[10px] text-amber-700"
                         >
                           Belum Sah
                         </Badge>
                       )}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
                       <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
                         Total: {cab.total}
                       </span>
@@ -1306,7 +917,7 @@ export default function RpkPage() {
           </Card>
         )}
 
-        {/* Right / Main Presentation Area */}
+        {/* Main Workspace */}
         <div
           className={cn(
             "min-w-0 space-y-4",
@@ -1358,26 +969,25 @@ export default function RpkPage() {
                   )}
                 </div>
 
-                {canSubmitNew && activeCabinet && (
+                {viewMode === "list" && filteredPrograms.length > 0 && (
                   <Button
                     size="sm"
                     onClick={() => {
-                      setEditingProgram(null);
-                      setFormDialogOpen(true);
+                      setSlideIndex(0);
+                      setViewMode("presentation");
                     }}
                   >
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    Setor Draf RPK
+                    <Presentation className="mr-1.5 h-4 w-4" />
+                    Mulai Presentasi Divisi
                   </Button>
                 )}
               </div>
 
-              {/* Filter Bar */}
               <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
-                      { key: "ALL", label: "Semua Kategori" },
+                      { key: "ALL", label: "Semua" },
                       { key: "DAILY", label: "Harian" },
                       { key: "WEEKLY", label: "Mingguan" },
                       { key: "MONTHLY", label: "Bulanan" },
@@ -1423,7 +1033,7 @@ export default function RpkPage() {
                       <SelectItem value="REJECTED">Ditolak</SelectItem>
                     </SelectContent>
                   </Select>
-                  <div className="relative flex-1 sm:w-48">
+                  <div className="relative flex-1 sm:w-44">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Cari program..."
@@ -1440,24 +1050,17 @@ export default function RpkPage() {
             </CardHeader>
           </Card>
 
-          {/* Program Content: Presentation Slide View vs Grouped List View */}
+          {/* Content Area: Presentation Slide vs Compact Scannable List */}
           {filteredPrograms.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center text-sm text-muted-foreground">
                 <p>Belum ada program kerja RPK pada filter ini.</p>
-                {canSubmitNew && activeCabinet && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingProgram(null);
-                      setFormDialogOpen(true);
-                    }}
-                  >
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    Tambah Draf Pertama
-                  </Button>
-                )}
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/dashboard/rpk/setoran">
+                    <FilePlus2 className="mr-1.5 h-4 w-4" />
+                    Buka Halaman Setoran Draf RPK
+                  </Link>
+                </Button>
               </CardContent>
             </Card>
           ) : viewMode === "presentation" && currentSlideProgram ? (
@@ -1483,7 +1086,7 @@ export default function RpkPage() {
                     </strong>
                   </span>
                   <span className="hidden text-xs text-muted-foreground sm:inline">
-                    (Gunakan panah ← / → di keyboard)
+                    (Panah ← / → di keyboard)
                   </span>
                 </div>
 
@@ -1503,30 +1106,323 @@ export default function RpkPage() {
                 </Button>
               </div>
 
-              {/* Active Slide Card */}
-              {renderProgramCard(currentSlideProgram, {
-                isSlide: true,
-                numberLabel: `#${safeSlideIndex + 1}`,
-              })}
+              {/* Full Presentation Slide Card */}
+              {(() => {
+                const prog = currentSlideProgram;
+                const slots = getProgramSlots(prog);
+                const checklist = Array.isArray(prog.checklistItems)
+                  ? prog.checklistItems
+                  : [];
+
+                return (
+                  <article className="space-y-5 rounded-xl border bg-card p-5 sm:p-7">
+                    <div className="space-y-2.5 border-b pb-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline" className="font-mono text-xs">
+                          #{safeSlideIndex + 1}
+                        </Badge>
+                        <Badge variant="secondary" className="px-2.5 py-1 text-xs">
+                          Kategori {CATEGORY_LABELS[prog.scheduleType]}
+                        </Badge>
+                        <StatusBadge status={prog.rpkStatus} />
+                        {prog.reportingConfigured ? (
+                          <Badge
+                            variant="outline"
+                            className="border-teal-300 bg-teal-50 text-xs text-teal-800 dark:bg-teal-950/40 dark:text-teal-300"
+                          >
+                            <ReportingIcon
+                              method={prog.reportingMethod}
+                              className="mr-1 h-3.5 w-3.5"
+                            />
+                            {REPORTING_LABELS[prog.reportingMethod]}
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-300 text-xs text-amber-700"
+                          >
+                            Model Laporan: Belum Ditetapkan Rapat
+                          </Badge>
+                        )}
+                      </div>
+
+                      <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                        {prog.name}
+                      </h2>
+                    </div>
+
+                    {/* 2-column Big Readable Substance */}
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="rounded-lg border bg-background p-4 sm:p-5">
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          Mekanisme Pelaksanaan
+                        </p>
+                        <FormattedText
+                          text={prog.mechanism}
+                          className="text-base sm:text-lg"
+                        />
+                      </div>
+
+                      <div className="rounded-lg border bg-background p-4 sm:p-5">
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          Target Capaian
+                        </p>
+                        <FormattedText
+                          text={prog.targetOutcome}
+                          className="text-base sm:text-lg"
+                        />
+                        {prog.reportingConfigured &&
+                          prog.reportingMethod === "METRIC" &&
+                          prog.targetMetricValue != null && (
+                            <div className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                              <Target className="h-4 w-4" />
+                              Target Terukur: {prog.targetMetricValue}{" "}
+                              {prog.targetMetricUnit}
+                            </div>
+                          )}
+                      </div>
+                    </div>
+
+                    {/* Schedule & Reporting Config Row */}
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="rounded-lg border bg-background p-4">
+                        <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          <CalendarClock className="h-4 w-4" />
+                          Waktu Pelaksanaan &amp; Shift
+                        </p>
+                        <p className="text-base font-medium">
+                          {formatScheduleDays(prog)}
+                        </p>
+                        {slots.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            {slots.map((s, sIdx) => (
+                              <Badge
+                                key={sIdx}
+                                variant="secondary"
+                                className="px-2.5 py-1 text-xs"
+                              >
+                                {s.label ? `${s.label}: ` : ""}
+                                {s.time} WIB
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-lg border bg-background p-4">
+                        <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          <SlidersHorizontal className="h-4 w-4" />
+                          Keputusan Model Pelaporan (Ketua / Admin)
+                        </p>
+                        {!prog.reportingConfigured ? (
+                          <p className="text-sm text-amber-700 dark:text-amber-300">
+                            Belum ditetapkan. Admin/Ketua menetapkan metode
+                            laporan, mode waktu, toleransi telat, dan aturan
+                            bukti saat mengklik <strong>Tetapkan &amp; Setujui</strong>.
+                          </p>
+                        ) : (
+                          <div className="space-y-2 text-sm">
+                            <p className="font-semibold">
+                              {REPORTING_LABELS[prog.reportingMethod]}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Mode Waktu: {TIMING_LABELS[prog.timingMode]} •
+                              Toleransi Telat: {prog.graceMinutes} menit
+                              {prog.requireLiveCamera && " • Wajib Kamera Langsung"}
+                            </p>
+                            {prog.reportingMethod === "CHECKLIST" &&
+                              checklist.length > 0 && (
+                                <ul className="mt-2 space-y-1">
+                                  {checklist.map((item, i) => (
+                                    <li
+                                      key={i}
+                                      className="flex items-start gap-2 text-sm"
+                                    >
+                                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+                                      <span>{item}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {prog.description && (
+                      <div className="rounded-lg border border-dashed bg-muted/20 p-4">
+                        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                          <MessageSquareText className="h-3.5 w-3.5" />
+                          Catatan Tambahan
+                        </p>
+                        <p className="whitespace-pre-line text-sm">
+                          {prog.description}
+                        </p>
+                      </div>
+                    )}
+
+                    {prog.rpkReviewNote && (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <strong>Catatan Keputusan RPK:</strong>{" "}
+                        {prog.rpkReviewNote}
+                      </div>
+                    )}
+
+                    {/* Admin Decision Controls */}
+                    {isAdmin && !period.isRpkRatified && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            className="bg-emerald-600 hover:bg-emerald-700"
+                            onClick={() => setApproveTarget(prog)}
+                          >
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                            {prog.rpkStatus === "APPROVED"
+                              ? "Ubah Model Laporan"
+                              : "Tetapkan Model Laporan & Setujui"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="border-amber-300 text-amber-700"
+                            onClick={() => {
+                              setReviewTarget({
+                                program: prog,
+                                status: "REVISION_NEEDED",
+                              });
+                              setReviewNote(prog.rpkReviewNote ?? "");
+                            }}
+                          >
+                            <AlertTriangle className="mr-1.5 h-4 w-4" />
+                            Minta Revisi
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => {
+                              setReviewTarget({
+                                program: prog,
+                                status: "REJECTED",
+                              });
+                              setReviewNote(prog.rpkReviewNote ?? "");
+                            }}
+                          >
+                            <XCircle className="mr-1.5 h-4 w-4" />
+                            Tolak
+                          </Button>
+                          {prog.rpkStatus !== "PENDING" && (
+                            <Button
+                              variant="ghost"
+                              onClick={() => handleResetPending(prog)}
+                            >
+                              <RotateCcw className="mr-1.5 h-4 w-4" />
+                              Reset Menunggu
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })()}
             </div>
           ) : (
-            <div className="space-y-6">
+            /* COMPACT SCANNABLE LIST VIEW (No Wall of Text!) */
+            <div className="space-y-5">
               {groupedPrograms.map((group) => (
-                <section key={group.category} className="space-y-3">
-                  <div className="flex items-center justify-between border-b pb-1.5">
-                    <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-primary">
-                      Kategori {CATEGORY_LABELS[group.category]}
-                      <Badge variant="secondary" className="text-xs">
-                        {group.items.length} Program
-                      </Badge>
-                    </h3>
-                  </div>
-                  <div className="space-y-4">
-                    {group.items.map((prog, idx) =>
-                      renderProgramCard(prog, {
-                        numberLabel: `${idx + 1}`,
-                      })
-                    )}
+                <section key={group.category} className="space-y-2">
+                  <h3 className="flex items-center gap-2 border-b pb-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+                    Kategori {CATEGORY_LABELS[group.category]}
+                    <Badge variant="secondary" className="text-[11px]">
+                      {group.items.length}
+                    </Badge>
+                  </h3>
+
+                  <div className="divide-y rounded-lg border bg-card">
+                    {group.items.map((prog, idx) => {
+                      const slots = getProgramSlots(prog);
+                      return (
+                        <div
+                          key={prog.id}
+                          className={cn(
+                            "flex flex-col gap-2.5 p-3.5 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between",
+                            prog.rpkStatus === "APPROVED" &&
+                              "bg-emerald-50/25 dark:bg-emerald-950/10"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openInPresentation(prog.id)}
+                            className="min-w-0 flex-1 text-left space-y-1"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-base text-foreground hover:text-primary">
+                                {prog.name}
+                              </span>
+                              <StatusBadge status={prog.rpkStatus} />
+                              {prog.reportingConfigured ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-teal-300 text-[11px] text-teal-700 dark:text-teal-300"
+                                >
+                                  {REPORTING_LABELS[prog.reportingMethod]}
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-300 text-[11px] text-amber-700"
+                                >
+                                  Model Laporan Belum Ditetapkan
+                                </Badge>
+                              )}
+                              {prog.requireLiveCamera && (
+                                <Camera className="h-3.5 w-3.5 text-teal-600" />
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                              <span>{formatScheduleDays(prog)}</span>
+                              {slots.length > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span>
+                                    {slots.length > 1
+                                      ? `${slots.length} shift (${slots.map((s) => s.time).join(", ")})`
+                                      : `${slots[0].time} WIB`}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </button>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              onClick={() => openInPresentation(prog.id)}
+                            >
+                              <Presentation className="mr-1 h-3.5 w-3.5" />
+                              Bahas
+                            </Button>
+                            {isAdmin && !period.isRpkRatified && (
+                              <Button
+                                size="sm"
+                                className="h-8 bg-emerald-600 text-xs hover:bg-emerald-700"
+                                onClick={() => setApproveTarget(prog)}
+                              >
+                                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                                {prog.rpkStatus === "APPROVED"
+                                  ? "Atur Laporan"
+                                  : "Tetapkan & Setujui"}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               ))}
@@ -1535,18 +1431,15 @@ export default function RpkPage() {
         </div>
       </div>
 
-      {/* Form Dialog */}
-      <RpkProgramDialog
-        open={formDialogOpen}
-        onOpenChange={setFormDialogOpen}
-        periodId={period.id}
-        cabinets={cabinets}
-        isAdmin={isAdmin}
-        defaultDivisionId={activeCabinet?.divisionId}
-        editingProgram={editingProgram}
+      {/* Admin Reporting Config & Approve Dialog */}
+      <RpkApproveDialog
+        program={approveTarget}
+        onOpenChange={(open) => {
+          if (!open) setApproveTarget(null);
+        }}
       />
 
-      {/* Review Note Dialog (Revision / Reject) */}
+      {/* Revision / Reject Note Dialog */}
       <Dialog
         open={Boolean(reviewTarget)}
         onOpenChange={(open) => {
@@ -1571,11 +1464,7 @@ export default function RpkPage() {
               <Textarea
                 id="rpk-review-note"
                 rows={3}
-                placeholder={
-                  reviewTarget?.status === "REVISION_NEEDED"
-                    ? "Jelaskan bagian yang perlu diperbaiki (misal target kurang terukur atau ganti metode laporan)..."
-                    : "Alasan penolakan usulan program kerja..."
-                }
+                placeholder="Jelaskan bagian yang perlu diperbaiki atau alasan penolakan..."
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
                 required
@@ -1592,9 +1481,7 @@ export default function RpkPage() {
               <Button
                 type="submit"
                 variant={
-                  reviewTarget?.status === "REJECTED"
-                    ? "destructive"
-                    : "default"
+                  reviewTarget?.status === "REJECTED" ? "destructive" : "default"
                 }
                 disabled={reviewMutation.isPending}
               >

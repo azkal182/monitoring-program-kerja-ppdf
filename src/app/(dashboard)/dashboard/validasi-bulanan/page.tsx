@@ -36,6 +36,7 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/dashboard/page-state";
+import { TimeInput24h } from "@/components/shared/time-input-24h";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -739,14 +740,15 @@ export default function ValidasiBulananPage() {
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor="ov-time" className="text-xs">
-                    Ubah Jam Pelaksanaan Khusus Bulan Ini (WIB, opsional)
+                    Ubah Jam Pelaksanaan Khusus Bulan Ini (Format 24 Jam, opsional)
                   </Label>
-                  <Input
-                    id="ov-time"
-                    type="time"
-                    value={overrideTime}
-                    onChange={(e) => setOverrideTime(e.target.value)}
-                  />
+                  <div>
+                    <TimeInput24h
+                      id="ov-time"
+                      value={overrideTime}
+                      onChange={setOverrideTime}
+                    />
+                  </div>
                 </div>
 
                 {(overrideTarget.program.scheduleType === "DAILY" ||

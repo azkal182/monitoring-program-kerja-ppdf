@@ -300,6 +300,7 @@ export async function PUT(
       programId: program.id,
       periodId: program.periodId,
       defaultScheduleTime: program.scheduleTime,
+      slotTime: existingSession.schedule.slotTime,
       scheduleDate: existingSession.schedule.date,
     });
 

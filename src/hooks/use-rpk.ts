@@ -9,7 +9,12 @@ import type {
   ScheduleType,
   TimingMode,
 } from "@/generated/prisma/enums";
-import type { RpkProgramInput, RpkReviewInput } from "@/lib/validations/rpk";
+import type { RpkDraftInput, RpkReviewInput } from "@/lib/validations/rpk";
+
+export interface ScheduleSlotItem {
+  label?: string;
+  time: string;
+}
 
 export interface RpkPeriodBrief {
   id: string;
@@ -49,9 +54,11 @@ export interface RpkProgramItem {
   scheduleMonthDays: number[];
   customDates: string[];
   scheduleTime: string | null;
+  scheduleSlots: ScheduleSlotItem[] | null;
   requirementType: ProgramRequirementType;
   minUploads: number;
   reportingMethod: ReportingMethod;
+  reportingConfigured: boolean;
   timingMode: TimingMode;
   graceMinutes: number;
   sessionDurationMinutes: number | null;
@@ -109,9 +116,7 @@ export function useRpkWorkspace(periodId?: string | null) {
 export function useCreateRpkProgram() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (
-      payload: RpkProgramInput & { periodId: string; directApprove?: boolean }
-    ) => {
+    mutationFn: async (payload: RpkDraftInput & { periodId: string }) => {
       const res = await fetch("/api/rpk/programs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -134,7 +139,7 @@ export function useUpdateRpkProgram() {
     mutationFn: async ({
       id,
       ...payload
-    }: RpkProgramInput & { id: string }) => {
+    }: RpkDraftInput & { id: string }) => {
       const res = await fetch(`/api/rpk/programs/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

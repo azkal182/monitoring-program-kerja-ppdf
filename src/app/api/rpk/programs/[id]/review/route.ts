@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
 import { Role, RpkApprovalStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { rpkReviewSchema } from "@/lib/validations/rpk";
@@ -46,6 +47,8 @@ export async function PUT(
       );
     }
 
+    const isApproving = parsed.data.status === RpkApprovalStatus.APPROVED;
+
     const updated = await prisma.program.update({
       where: { id },
       data: {
@@ -57,7 +60,40 @@ export async function PUT(
             : authResult.user.id,
         rpkDecidedAt:
           parsed.data.status === RpkApprovalStatus.PENDING ? null : new Date(),
-        isActive: parsed.data.status === RpkApprovalStatus.APPROVED,
+        isActive: isApproving,
+        ...(isApproving
+          ? {
+              reportingConfigured: true,
+              reportingMethod: parsed.data.reportingMethod!,
+              timingMode: parsed.data.timingMode!,
+              graceMinutes: parsed.data.graceMinutes ?? 5,
+              sessionDurationMinutes:
+                parsed.data.timingMode === "START_FINISH_AUTO"
+                  ? (parsed.data.sessionDurationMinutes ?? 120)
+                  : null,
+              requireLiveCamera: Boolean(parsed.data.requireLiveCamera),
+              checklistItems:
+                parsed.data.reportingMethod === "CHECKLIST" &&
+                parsed.data.checklistItems
+                  ? (parsed.data.checklistItems as Prisma.InputJsonValue)
+                  : Prisma.JsonNull,
+              targetMetricValue:
+                parsed.data.reportingMethod === "METRIC"
+                  ? (parsed.data.targetMetricValue ?? null)
+                  : null,
+              targetMetricUnit:
+                parsed.data.reportingMethod === "METRIC"
+                  ? (parsed.data.targetMetricUnit ?? null)
+                  : null,
+              requirementType: parsed.data.requirementType ?? "PHOTO",
+              minUploads:
+                parsed.data.reportingMethod === "DOCUMENTATION"
+                  ? Math.max(1, parsed.data.minUploads ?? 1)
+                  : parsed.data.requireLiveCamera
+                    ? 1
+                    : 0,
+            }
+          : {}),
       },
     });
 

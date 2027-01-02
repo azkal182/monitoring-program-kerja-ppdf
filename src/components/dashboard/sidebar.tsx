@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
   CalendarCheck2,
   Award,
+  FilePlus2,
 } from "lucide-react";
 
 import { usePushNotifications } from "@/hooks/use-push-notifications";
@@ -111,10 +112,17 @@ const navigationGroups: NavigationGroup[] = [
         adminOnly: true,
       },
       {
+        name: "Setoran Draf RPK",
+        href: "/dashboard/rpk/setoran",
+        icon: FilePlus2,
+        roles: ["ADMIN", "KOORDINATOR"],
+      },
+      {
         name: "Rapat Program Kerja (RPK)",
         href: "/dashboard/rpk",
         icon: ClipboardCheck,
         roles: ["ADMIN", "KOORDINATOR"],
+        exact: true,
       },
       {
         name: "Validasi Bulanan",

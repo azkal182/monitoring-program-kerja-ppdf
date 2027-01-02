@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  Prisma,
-} from "@/generated/prisma/client";
-import {
-  Role,
-  RpkApprovalStatus,
-} from "@/generated/prisma/enums";
+import { Prisma } from "@/generated/prisma/client";
+import { Role, RpkApprovalStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/prisma";
-import { rpkProgramSchema } from "@/lib/validations/rpk";
+import { rpkDraftSchema } from "@/lib/validations/rpk";
 import {
   handleManagementError,
   ManagementError,
@@ -24,12 +19,12 @@ export async function POST(request: NextRequest) {
     if (authResult.error) return authResult.error;
 
     const body = await request.json();
-    const { periodId, directApprove, ...rest } = body ?? {};
-    const parsed = rpkProgramSchema.safeParse(rest);
+    const { periodId, ...rest } = body ?? {};
+    const parsed = rpkDraftSchema.safeParse(rest);
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "Data RPK tidak valid" },
+        { error: parsed.error.issues[0]?.message ?? "Data draf RPK tidak valid" },
         { status: 400 }
       );
     }
@@ -83,11 +78,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const initialStatus =
-      isAdmin && Boolean(directApprove)
-        ? RpkApprovalStatus.APPROVED
-        : RpkApprovalStatus.PENDING;
+    const normalizedSlots =
+      parsed.data.scheduleSlots && parsed.data.scheduleSlots.length > 0
+        ? parsed.data.scheduleSlots.map((s) => ({
+            label: s.label?.trim() || "",
+            time: s.time.trim(),
+          }))
+        : null;
 
+    const primaryTime =
+      normalizedSlots?.[0]?.time || parsed.data.scheduleTime || null;
+
+    // Draft RPK selalu berstatus PENDING & reportingConfigured=false sampai Ketua/Admin menetapkan model laporan di rapat
     const created = await prisma.program.create({
       data: {
         periodId: period.id,
@@ -100,28 +102,14 @@ export async function POST(request: NextRequest) {
         scheduleDays: parsed.data.scheduleDays,
         scheduleMonthDays: parsed.data.scheduleMonthDays,
         customDates: parsed.data.customDates.map((d) => new Date(d)),
-        scheduleTime: parsed.data.scheduleTime || null,
-        reportingMethod: parsed.data.reportingMethod,
-        timingMode: parsed.data.timingMode,
-        graceMinutes: parsed.data.graceMinutes,
-        sessionDurationMinutes: parsed.data.sessionDurationMinutes ?? null,
-        requireLiveCamera: parsed.data.requireLiveCamera,
-        checklistItems: parsed.data.checklistItems
-          ? (parsed.data.checklistItems as Prisma.InputJsonValue)
+        scheduleTime: primaryTime,
+        scheduleSlots: normalizedSlots
+          ? (normalizedSlots as Prisma.InputJsonValue)
           : Prisma.JsonNull,
-        targetMetricValue: parsed.data.targetMetricValue ?? null,
-        targetMetricUnit: parsed.data.targetMetricUnit || null,
-        requirementType: parsed.data.requirementType,
-        minUploads: parsed.data.minUploads,
-        rpkStatus: initialStatus,
+        reportingConfigured: false,
+        rpkStatus: RpkApprovalStatus.PENDING,
         rpkSubmittedById: authResult.user.id,
-        rpkDecidedById:
-          initialStatus === RpkApprovalStatus.APPROVED
-            ? authResult.user.id
-            : null,
-        rpkDecidedAt:
-          initialStatus === RpkApprovalStatus.APPROVED ? new Date() : null,
-        isActive: initialStatus === RpkApprovalStatus.APPROVED,
+        isActive: false,
       },
     });
 

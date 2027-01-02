@@ -29,7 +29,7 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
   const [existingSchedules, cycle, programs] = await Promise.all([
     prisma.scheduleInstance.findMany({
       where: { date: dateUtc },
-      select: { programId: true },
+      select: { programId: true, slotTime: true },
     }),
     prisma.monthlyValidationCycle.findUnique({
       where: {
@@ -53,19 +53,24 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
     }),
   ]);
 
-  const existingProgramIds = new Set(
-    existingSchedules.map((schedule) => schedule.programId)
+  const existingKeys = new Set(
+    existingSchedules.map(
+      (schedule) => `${schedule.programId}::${schedule.slotTime ?? ""}`
+    )
   );
 
   const overrideMap = new Map(
     (cycle?.overrides ?? []).map((ov) => [ov.programId, ov])
   );
 
-  const createData: { programId: string; date: Date }[] = [];
+  const createData: {
+    programId: string;
+    date: Date;
+    slotLabel: string | null;
+    slotTime: string;
+  }[] = [];
 
   for (const program of programs) {
-    if (existingProgramIds.has(program.id)) continue;
-
     const override = overrideMap.get(program.id);
     // Respect forward-only effectiveFrom for mid-month adjustments
     const overrideApplies =
@@ -119,10 +124,38 @@ export async function generateSchedulesForDate(date: Date): Promise<number> {
 
     if (!shouldRun) continue;
 
-    createData.push({
-      programId: program.id,
-      date: dateUtc,
-    });
+    // Resolve multi-shift slots (fallback to single slot using scheduleTime or "")
+    const rawSlots = Array.isArray(program.scheduleSlots)
+      ? (program.scheduleSlots as Array<{ label?: string; time?: string }>).filter(
+          (s) => s && typeof s.time === "string" && s.time.trim().length > 0
+        )
+      : [];
+
+    const slotsToCreate =
+      rawSlots.length > 0
+        ? rawSlots.map((s) => ({
+            label: s.label?.trim() || null,
+            time: s.time!.trim(),
+          }))
+        : [
+            {
+              label: null,
+              time: program.scheduleTime ?? "",
+            },
+          ];
+
+    for (const slot of slotsToCreate) {
+      const key = `${program.id}::${slot.time}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+
+      createData.push({
+        programId: program.id,
+        date: dateUtc,
+        slotLabel: slot.label,
+        slotTime: slot.time,
+      });
+    }
   }
 
   if (createData.length === 0) {

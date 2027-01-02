@@ -193,10 +193,12 @@ model Program {
     scheduleDays           Int[] // 0=Sunday, 1=Monday, etc. (for DAILY/WEEKLY)
     scheduleMonthDays      Int[] // 1-31 (for MONTHLY - which day of month)
     customDates            DateTime[] // Specific dates (for CUSTOM/INCIDENTAL)
-    scheduleTime           String? // Format: "HH:mm"
+    scheduleTime           String? // Format: "HH:mm" (first slot / legacy)
+    scheduleSlots          Json? // Array<{ label?: string; time: string }> for multi-shift daily/weekly programs
     requirementType        ProgramRequirementType   @default(PHOTO)
     minUploads             Int                      @default(1)
     reportingMethod        ReportingMethod          @default(DOCUMENTATION)
+    reportingConfigured    Boolean                  @default(false)
     timingMode             TimingMode               @default(DEADLINE_TIME)
     graceMinutes           Int                      @default(5)
     sessionDurationMinutes Int?
@@ -230,13 +232,15 @@ model Program {
 model ScheduleInstance {
     id             String    @id @default(cuid())
     date           DateTime  @db.Date
+    slotLabel      String?
+    slotTime       String    @default("")
     programId      String
     program        Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
     sessions       Session[]
     reminderSentAt DateTime?
     createdAt      DateTime  @default(now())
 
-    @@unique([programId, date])
+    @@unique([programId, date, slotTime])
     @@index([date])
     @@index([reminderSentAt])
 }

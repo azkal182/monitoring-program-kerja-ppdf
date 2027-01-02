@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
       programId: scheduleInstance.program.id,
       periodId: scheduleInstance.program.periodId,
       defaultScheduleTime: scheduleInstance.program.scheduleTime,
+      slotTime: scheduleInstance.slotTime,
       scheduleDate: scheduleInstance.date,
     });
 
