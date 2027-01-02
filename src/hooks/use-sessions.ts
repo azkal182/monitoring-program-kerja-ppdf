@@ -1,7 +1,13 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { SessionStatus } from "@/generated/prisma/enums";
+import type {
+  ReportingMethod,
+  SessionStatus,
+  TimelinessStatus,
+  TimingMode,
+  VerificationStatus,
+} from "@/generated/prisma/enums";
 
 export interface SessionPhoto {
   id: string;
@@ -19,12 +25,30 @@ export interface SessionDocument {
   createdAt: string;
 }
 
+export interface ChecklistPayloadItem {
+  label: string;
+  checked: boolean;
+}
+
 export interface Session {
   id: string;
   status: SessionStatus;
   startedAt: string;
   submittedAt: string | null;
   issueNote: string | null;
+  summaryNote?: string | null;
+  followUpNote?: string | null;
+  checklistPayload?: ChecklistPayloadItem[] | null;
+  metricValue?: number | null;
+  progressPercent?: number | null;
+  timelinessStatus?: TimelinessStatus;
+  lateMinutes?: number;
+  lateDays?: number;
+  isAutoClosed?: boolean;
+  autoClosedAt?: string | null;
+  verificationStatus?: VerificationStatus;
+  verificationNote?: string | null;
+  verifiedBy?: { id: string; name: string } | null;
   isAutoCreated: boolean;
   userId: string;
   user: { id: string; name: string };
@@ -35,9 +59,19 @@ export interface Session {
     program: {
       id: string;
       name: string;
+      mechanism?: string | null;
+      targetOutcome?: string | null;
       scheduleTime: string | null;
       requirementType: "PHOTO" | "DOCUMENT";
       minUploads: number;
+      reportingMethod?: ReportingMethod;
+      timingMode?: TimingMode;
+      graceMinutes?: number;
+      sessionDurationMinutes?: number | null;
+      requireLiveCamera?: boolean;
+      checklistItems?: string[] | null;
+      targetMetricValue?: number | null;
+      targetMetricUnit?: string | null;
       division: { id: string; name: string };
     };
   };
@@ -56,6 +90,9 @@ export interface ScheduleWithSession {
     scheduleTime: string | null;
     requirementType: "PHOTO" | "DOCUMENT";
     minUploads: number;
+    reportingMethod?: ReportingMethod;
+    timingMode?: TimingMode;
+    requireLiveCamera?: boolean;
     division: { id: string; name: string };
   };
   sessions: Session[];
@@ -80,10 +117,37 @@ async function startSession(scheduleId: string): Promise<Session> {
   return res.json();
 }
 
+async function autoSaveSession(data: {
+  id: string;
+  checklistPayload?: ChecklistPayloadItem[] | null;
+  metricValue?: number | null;
+  progressPercent?: number | null;
+  summaryNote?: string | null;
+  issueNote?: string | null;
+  followUpNote?: string | null;
+}): Promise<Session> {
+  const { id, ...body } = data;
+  const res = await fetch(`/api/sessions/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.error || "Gagal menyimpan draft");
+  }
+  return res.json();
+}
+
 async function submitSession(data: {
   id: string;
-  status: "COMPLETED" | "COMPLETED_WITH_ISSUE";
-  issueNote?: string;
+  status: "COMPLETED" | "PARTIAL" | "COMPLETED_WITH_ISSUE" | "NOT_EXECUTED";
+  checklistPayload?: ChecklistPayloadItem[] | null;
+  metricValue?: number | null;
+  progressPercent?: number | null;
+  summaryNote?: string | null;
+  issueNote?: string | null;
+  followUpNote?: string | null;
 }): Promise<Session> {
   const { id, ...body } = data;
   const res = await fetch(`/api/sessions/${id}`, {
@@ -92,7 +156,7 @@ async function submitSession(data: {
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const error = await res.json();
+    const error = await res.json().catch(() => ({}));
     throw new Error(error.error || "Failed to submit session");
   }
   return res.json();
@@ -125,6 +189,16 @@ export function useStartSession() {
     mutationFn: startSession,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["field", "today"] });
+    },
+  });
+}
+
+export function useAutoSaveSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: autoSaveSession,
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["sessions", variables.id] });
     },
   });
 }

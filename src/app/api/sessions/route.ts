@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { ReportingMethod, TimingMode } from "@/generated/prisma/enums";
 import { sessionStartSchema } from "@/lib/validations/session";
 import { parsePagination } from "@/lib/pagination";
-import { APP_TIME_ZONE } from "@/lib/timezone";
+import { APP_TIME_ZONE, getJakartaDateKey } from "@/lib/timezone";
 import { requireOperationalPeriod } from "@/server/period-context";
+import {
+  calculateTimeliness,
+  getEffectiveScheduleTime,
+  isMonthEvaluationLocked,
+} from "@/server/reporting-timeliness";
 
 export async function GET(request: NextRequest) {
   try {
@@ -116,27 +122,51 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate schedule time (allow starting 30 minutes before)
-    const scheduleTime = scheduleInstance.program.scheduleTime;
-    if (scheduleTime) {
-      const [hours, minutes] = scheduleTime.split(":").map(Number);
+    const evalLocked = await isMonthEvaluationLocked(
+      scheduleInstance.program.periodId,
+      scheduleInstance.date
+    );
+    if (evalLocked) {
+      return NextResponse.json(
+        {
+          error:
+            "Evaluasi bulan ini sudah dikunci sehingga laporan baru tidak dapat dibuat.",
+        },
+        { status: 403 }
+      );
+    }
 
-      // Get current time in Jakarta timezone
-      const now = new Date();
+    const effectiveScheduleTime = await getEffectiveScheduleTime({
+      programId: scheduleInstance.program.id,
+      periodId: scheduleInstance.program.periodId,
+      defaultScheduleTime: scheduleInstance.program.scheduleTime,
+      scheduleDate: scheduleInstance.date,
+    });
+
+    const now = new Date();
+    const isSameDay =
+      getJakartaDateKey(now) === getJakartaDateKey(scheduleInstance.date);
+
+    // Validate early start (allow starting 30 minutes before) for clock-based modes on the same day
+    if (
+      isSameDay &&
+      effectiveScheduleTime &&
+      (scheduleInstance.program.timingMode === TimingMode.SINGLE_CHECKIN ||
+        scheduleInstance.program.timingMode === TimingMode.START_FINISH_AUTO ||
+        scheduleInstance.program.timingMode === TimingMode.DEADLINE_TIME)
+    ) {
+      const [hours, minutes] = effectiveScheduleTime.split(":").map(Number);
+
       const jakartaTime = new Date(
         now.toLocaleString("en-US", { timeZone: APP_TIME_ZONE }),
       );
 
-      // Create scheduled time for today in Jakarta
       const scheduledDateTime = new Date(jakartaTime);
       scheduledDateTime.setHours(hours, minutes, 0, 0);
 
-      // Calculate time difference in minutes
       const diffMinutes =
         (scheduledDateTime.getTime() - jakartaTime.getTime()) / 60000;
 
-      // Only allow if current time is within 30 minutes before schedule time
-      // diffMinutes > 30 means too early (more than 30 min before)
       if (diffMinutes > 30) {
         const earliestTime = new Date(scheduledDateTime);
         earliestTime.setMinutes(earliestTime.getMinutes() - 30);
@@ -148,8 +178,8 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json(
           {
-            error: `Sesi hanya bisa dimulai mulai jam ${earliestTimeStr} (30 menit sebelum jadwal ${scheduleTime})`,
-            scheduleTime,
+            error: `Sesi hanya bisa dimulai mulai jam ${earliestTimeStr} (30 menit sebelum jadwal ${effectiveScheduleTime})`,
+            scheduleTime: effectiveScheduleTime,
             earliestTime: earliestTimeStr,
           },
           { status: 400 },
@@ -173,6 +203,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Pre-populate checklist payload from RPK checklist items
+    const initialChecklist =
+      scheduleInstance.program.reportingMethod === ReportingMethod.CHECKLIST &&
+      Array.isArray(scheduleInstance.program.checklistItems)
+        ? (scheduleInstance.program.checklistItems as string[]).map((label) => ({
+            label: String(label),
+            checked: false,
+          }))
+        : null;
+
+    // Initial timeliness recorded against startedAt (locks punctuality for START_FINISH_AUTO)
+    const initialTimeliness = calculateTimeliness({
+      scheduleDate: scheduleInstance.date,
+      scheduleTime: effectiveScheduleTime,
+      timingMode: scheduleInstance.program.timingMode,
+      graceMinutes: scheduleInstance.program.graceMinutes,
+      referenceTime: now,
+    });
+
     // Create new session
     try {
       const newSession = await prisma.session.create({
@@ -180,6 +229,13 @@ export async function POST(request: NextRequest) {
           scheduleId,
           userId: session.user.id,
           status: "DRAFT",
+          startedAt: now,
+          checklistPayload: initialChecklist
+            ? (initialChecklist as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+          timelinessStatus: initialTimeliness.timelinessStatus,
+          lateMinutes: initialTimeliness.lateMinutes,
+          lateDays: initialTimeliness.lateDays,
         },
         include: {
           user: { select: { id: true, name: true } },
@@ -189,6 +245,7 @@ export async function POST(request: NextRequest) {
             },
           },
           photos: true,
+          documents: true,
         },
       });
 

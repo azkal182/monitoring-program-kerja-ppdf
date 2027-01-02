@@ -68,6 +68,7 @@ import {
 } from "@/components/ui/form";
 import { PhotoCaptureDialog } from "@/components/field/photo-capture";
 import { UploadProgress } from "@/components/field/upload-progress";
+import { StructuredReportPanel } from "@/components/field/structured-report-panel";
 import { EmptyState, LoadingState } from "@/components/dashboard/page-state";
 
 interface StagedPhotoItem {
@@ -90,7 +91,7 @@ function dataUrlToFile(dataUrl: string, filename: string): File {
 }
 
 const submitSchema = z.object({
-  status: z.enum(["COMPLETED", "COMPLETED_WITH_ISSUE"]),
+  status: z.enum(["COMPLETED", "PARTIAL", "COMPLETED_WITH_ISSUE", "NOT_EXECUTED"]),
   issueNote: z.string().optional(),
 });
 
@@ -366,13 +367,25 @@ export default function SessionDetailPage() {
     );
   }
 
-  const isSubmitted = session.status !== "DRAFT";
-  const requirementType = session.schedule.program
-    .requirementType as RequirementType;
-  const minUploads = session.schedule.program.minUploads;
+  const isSubmitted =
+    session.status !== "DRAFT" && session.status !== "INCOMPLETE";
+  const program = session.schedule.program;
+  const reportingMethod = program.reportingMethod ?? "DOCUMENTATION";
+  const timingMode = program.timingMode ?? "DEADLINE_TIME";
+  const requireLiveCamera = Boolean(program.requireLiveCamera);
+  const requirementType = program.requirementType as RequirementType;
+  const minUploads =
+    reportingMethod === "DOCUMENTATION"
+      ? program.minUploads
+      : requireLiveCamera
+        ? 1
+        : 0;
   const photoCount = session.photos.length;
   const documentCount = session.documents.length;
-  const proofCount = requirementType === "PHOTO" ? photoCount : documentCount;
+  const proofCount =
+    requireLiveCamera || requirementType === "PHOTO"
+      ? photoCount
+      : documentCount;
   const proofPercent =
     minUploads > 0
       ? Math.min(100, Math.round((proofCount / minUploads) * 100))
@@ -409,6 +422,10 @@ export default function SessionDetailPage() {
         >
           {session.status === "DRAFT"
             ? "Draft"
+            : session.status === "INCOMPLETE"
+            ? "Belum Lengkap"
+            : session.status === "PARTIAL"
+            ? "Tercapai Sebagian"
             : session.status === "COMPLETED"
             ? "Selesai"
             : session.status === "COMPLETED_WITH_ISSUE"
@@ -459,7 +476,13 @@ export default function SessionDetailPage() {
         </CardContent>
       </Card>
 
-      {requirementType === "PHOTO" && (
+      <StructuredReportPanel
+        key={`${session.id}-${session.status}`}
+        session={session}
+        isEditable={!isSubmitted}
+      />
+
+      {(requirementType === "PHOTO" || requireLiveCamera) && (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
@@ -582,7 +605,7 @@ export default function SessionDetailPage() {
                   }}
                 />
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className={requireLiveCamera ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
                   <Button
                     type="button"
                     size="lg"
@@ -591,20 +614,27 @@ export default function SessionDetailPage() {
                     disabled={isPhotoUploading}
                   >
                     <Camera className="mr-2 h-4 w-4" />
-                    Kamera
+                    {requireLiveCamera ? "Ambil Foto Kamera Langsung" : "Kamera"}
                   </Button>
-                  <Button
-                    type="button"
-                    size="lg"
-                    variant="outline"
-                    className="h-12"
-                    onClick={() => galleryInputRef.current?.click()}
-                    disabled={isPhotoUploading}
-                  >
-                    <Images className="mr-2 h-4 w-4" />
-                    Galeri
-                  </Button>
+                  {!requireLiveCamera && (
+                    <Button
+                      type="button"
+                      size="lg"
+                      variant="outline"
+                      className="h-12"
+                      onClick={() => galleryInputRef.current?.click()}
+                      disabled={isPhotoUploading}
+                    >
+                      <Images className="mr-2 h-4 w-4" />
+                      Galeri
+                    </Button>
+                  )}
                 </div>
+                {requireLiveCamera && (
+                  <p className="text-center text-xs text-teal-700 dark:text-teal-300">
+                    Mode Wajib Kamera Langsung aktif (unggah dari galeri dinonaktifkan).
+                  </p>
+                )}
 
                 <Button
                   type="button"
@@ -811,7 +841,7 @@ export default function SessionDetailPage() {
               disabled={!canSubmit || isPhotoUploading || isDocUploading}
             >
               <CheckCircle className="mr-1.5 h-4 w-4" />
-              Terlaksana
+              {timingMode === "SINGLE_CHECKIN" ? "Kirim Check-in" : "Terlaksana"}
             </Button>
             <Button
               size="lg"

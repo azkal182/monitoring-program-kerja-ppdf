@@ -4,6 +4,7 @@ import { getJakartaDateKey, startOfJakartaDayUtc } from "@/lib/timezone";
 import { assertCronAuth } from "@/lib/cron";
 import { notifyCronSuccess, notifyCronFailure } from "@/lib/telegram";
 import { getOperationalPeriod } from "@/server/period-context";
+import { runSmartAutoClose } from "@/server/reporting-timeliness";
 
 // This endpoint should be called daily at 23:30 Asia/Jakarta.
 // Note: Vercel cron uses UTC, so 23:30 WIB is 16:30 UTC.
@@ -22,6 +23,9 @@ export async function GET(request: NextRequest) {
         count: 0,
       });
     }
+
+    // Run Smart Auto-Close first so START_FINISH_AUTO drafts with content are saved cleanly
+    await runSmartAutoClose();
 
     const { searchParams } = new URL(request.url);
     const customDate = searchParams.get("date");
